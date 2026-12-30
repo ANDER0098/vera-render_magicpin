@@ -1,10 +1,4 @@
 #!/usr/bin/env python3
-"""Generate submission.jsonl: one compose() per canonical (merchant, trigger) pair.
-
-Reads expanded/test_pairs.json (T01-T30), materializes each pair from the
-dataset JSON exactly like the runner does, composes through bot.compose()
-(the production planner + composer path), and writes submission.jsonl.
-"""
 from __future__ import annotations
 
 import json
@@ -21,7 +15,6 @@ from vera.planner import _trigger_intent  # noqa: E402
 
 
 def _consent_blocked(trigger: dict, customer: dict | None) -> bool:
-    """True when plan() would drop this pair solely for lack of customer consent."""
     if str(trigger.get("scope") or "merchant") != "customer" or customer is None:
         return False
     consent = (customer.get("consent") or {}).get("scope") or []
@@ -35,8 +28,6 @@ def main() -> int:
     def load(path: Path) -> dict:
         return json.loads(path.read_text(encoding="utf-8"))
 
-    # Same materialization as harness.runner._load_expanded: one JSON per
-    # entity under expanded/{categories,merchants,customers,triggers}.
     merchants: dict = {}
     for p in (ROOT / "expanded" / "merchants").glob("*.json"):
         m = load(p)
@@ -69,9 +60,6 @@ def main() -> int:
         try:
             result = compose(cat, merchant, trigger, customer)
         except ValueError as exc:
-            # plan() suppresses pairs whose customer consent does not cover the
-            # trigger intent. That is the correct, scoreable decision: emit an
-            # explicit no-send line rather than a consent-violating message.
             if _consent_blocked(trigger, customer):
                 consent = (customer.get("consent") or {}).get("scope") or []
                 intent = _trigger_intent(str(trigger.get("kind") or ""))

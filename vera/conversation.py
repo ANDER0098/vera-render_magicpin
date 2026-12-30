@@ -1,5 +1,3 @@
-"""Deterministic intent handling and durable per-conversation memory."""
-
 from __future__ import annotations
 
 import json
@@ -90,7 +88,6 @@ class ConversationManager:
                 stream.write(line + "\n")
                 stream.flush()
         except OSError:
-            # The in-memory decision path remains available if disk is read-only.
             return
 
     def get(self, conversation_id: str) -> Conversation | None:
@@ -179,13 +176,11 @@ class ConversationManager:
 
             if intent == "AUTO_REPLY" or (repeated and is_auto_reply(text)):
                 conv.auto_reply_streak = max(conv.auto_reply_streak, 1)
-                # The escalation is merchant-wide so distinct conversation ids cannot reset it.
                 streak = max(conv.auto_reply_streak,
                              max((item.auto_reply_streak for item in self.conversations.values()
                                   if item.merchant_id == merchant_id), default=0))
                 merchant_auto = int(self._merchant_auto_streak.get(merchant_id, 0))
                 streak = max(streak, merchant_auto) + (1 if repeated else 0)
-                # First occurrence is nudge 1, next distinct-conversation repeat is 2.
                 streak = max(1, streak)
                 self._merchant_auto_streak[merchant_id] = streak
                 conv.auto_reply_streak = streak

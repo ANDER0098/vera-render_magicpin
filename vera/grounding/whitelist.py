@@ -1,15 +1,3 @@
-"""Numeral extraction + the grounding whitelist.
-
-Invariant: a numeral found in a composed body is *grounded* iff one of its
-canonical variants appears in ``build_whitelist(facts, voice)`` — the set of
-every canonical variant of every numeral reachable from the fact list — or it
-is an allowed effort/CTA constant in a valid grammatical context.
-
-All matching is ASCII-safe: composed text uses ``Rs.`` (never the ``₹``
-glyph), though ``₹`` is accepted on input here so LLM output containing it can
-still be validated rather than rejected outright.
-"""
-
 from __future__ import annotations
 
 import re
@@ -38,8 +26,6 @@ _MONTH_NAMES = {
 }
 _MON_RE = r"(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t)?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)"
 
-# Master numeral pattern — one alternation, tried left to right so ISO dates
-# are not shredded into bare integers and batch codes stay atomic.
 NUMERAL_RE: re.Pattern = re.compile(
     rf"""
     (?P<iso>\d{{4}}-\d{{2}}-\d{{2}})
@@ -60,9 +46,6 @@ NUMERAL_RE: re.Pattern = re.compile(
     re.VERBOSE | re.IGNORECASE,
 )
 
-# Effort/time anchors: these digits may appear without a backing fact, but
-# only when the adjacent token is one of these nouns (context-sensitive rule
-# from the spec — bare "10" with no noun is still Tier-1 and must be grounded).
 ALLOWED_CONSTANTS: frozenset[str] = frozenset(
     {"1", "2", "3", "5", "10", "15", "20", "30", "45", "60", "90",
      "24", "48", "7", "300", "4", "6", "8", "9", "12"}
@@ -83,14 +66,12 @@ _REPLY_RE = re.compile(
 
 
 def extract_numerals(body: str) -> list[str]:
-    """Every numeral-ish token in *body* (raw matched substrings, in order)."""
     if not body:
         return []
     return [m.group(0).strip() for m in NUMERAL_RE.finditer(body)]
 
 
 def _strip_num(raw: str) -> str:
-    """Bare number: drop separators/sign/currency, collapse leading zeros."""
     cleaned = raw.strip().replace(",", "")
     cleaned = re.sub(r"^(?:rs\.?|₹)\s*", "", cleaned, flags=re.IGNORECASE)
     cleaned = cleaned.replace("₹", "").replace("%", "").replace("+", "").strip()
@@ -120,12 +101,6 @@ def _variants_date(d: int, m: int, y: int | None) -> set[str]:
 
 
 def numeral_variants(raw: str) -> set[str]:
-    """Canonical variant set for one extracted token.
-
-    A token is grounded iff ``numeral_variants(tok) & whitelist`` is non-empty,
-    so both directions of every representation (2.1% vs 0.021, 6pm vs 18:00,
-    ISO vs written dates) interconvert here.
-    """
     token = raw.strip()
     low = token.lower()
     out: set[str] = set()
@@ -165,7 +140,6 @@ def numeral_variants(raw: str) -> set[str]:
             out |= _variants_date(d, _MONTHS[mon], None)
             return out
 
-    # clocks and 12h times -> 24h + original
     clock = re.fullmatch(r"(\d{1,2}):(\d{2})", low)
     time12 = re.fullmatch(r"(\d{1,2})(?::(\d{2}))?\s?(am|pm)", low)
     if clock is not None:
@@ -205,18 +179,16 @@ def numeral_variants(raw: str) -> set[str]:
         out |= {_strip_num(dur.group(1))}
         return out
 
-    # plain number / currency / percent
     num = _strip_num(low)
     out.add(num)
     if num.startswith("-"):
-        out.add(num[1:])  # "30" grounds "-30%"
+        out.add(num[1:])
     if "." in num:
         out.add(num.lstrip("-"))
     return out
 
 
 def _decimal_pct_crossovers(num: str) -> set[str]:
-    """0.021 <-> 2.1% both ways: add *100 for |x| < 1, /100 for percent tokens."""
     out: set[str] = set()
     try:
         val = float(num)
@@ -261,12 +233,6 @@ def _fact_source_strings(fact: Fact) -> list[str]:
 
 
 def build_whitelist(facts: list[Fact], voice: Voice) -> set[str]:
-    """Canonical numeral set reachable from the fact list (+ voice salutation).
-
-    Every numeral that appears in a ``Fact.value``, ``Fact.phrase`` or
-    ``Fact.citation`` contributes all of its canonical variants; decimal
-    ratios additionally contribute their percentage form and vice versa.
-    """
     whitelist: set[str] = set()
     for fact in facts:
         for source in _fact_source_strings(fact):
@@ -282,7 +248,6 @@ def build_whitelist(facts: list[Fact], voice: Voice) -> set[str]:
 
 
 def is_reply_token_numeral(body: str, numeral_raw: str) -> bool:
-    """True when the numeral is the digit of a Reply-style CTA token."""
     for match in _REPLY_RE.finditer(body):
         if match.group(1).isdigit():
             if _strip_num(match.group(1)) == _strip_num(numeral_raw):
@@ -291,12 +256,6 @@ def is_reply_token_numeral(body: str, numeral_raw: str) -> bool:
 
 
 def is_allowed_constant(body: str, numeral_raw: str) -> bool:
-    """Context-sensitive effort-anchor allowance.
-
-    The numeral is allowed only when it is an ALLOWED_CONSTANTS value whose
-    immediately neighbouring token is an effort/time noun (``min``, ``hour``,
-    ``ghante``, ``page``, ...) — or it is the digit of a Reply CTA token.
-    """
     stripped = _strip_num(numeral_raw)
     if stripped not in ALLOWED_CONSTANTS:
         return is_reply_token_numeral(body, numeral_raw)
@@ -308,7 +267,6 @@ def is_allowed_constant(body: str, numeral_raw: str) -> bool:
         next_word = re.findall(r"[a-z]+", after.split()[0] if after.split() else "")
         prev = prev_word[-1] if prev_word else ""
         nxt = next_word[0] if next_word else ""
-        # "2-min", "10 min", "min ... 10": check both sides, incl. hyphen glue
         glued = re.findall(rf"([a-z]+)[-–]?$", before.replace(" ", ""))
         glued_next = re.findall(r"^[-–]?([a-z]+)", after.lstrip())
         candidates = {prev, nxt}

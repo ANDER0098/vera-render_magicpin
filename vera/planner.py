@@ -1,5 +1,3 @@
-"""Deterministic trigger eligibility, consent checks and top-K ranking."""
-
 from __future__ import annotations
 
 import re
@@ -104,7 +102,6 @@ def plan(now: datetime, available_triggers: list[str], store: Any,
                               voice.lang, conv_id, suppression_key, score)
         candidates.append((score, trigger_id, planned))
 
-    # Rank descending; alphabetical trigger ID breaks every exact tie.
     candidates.sort(key=lambda item: (-item[0], item[1]))
     chosen: list[PlannedSend] = []
     used_merchants: set[str] = set()
@@ -163,9 +160,6 @@ def _trigger_intent(kind: str) -> str:
         return "refill"
     if "appointment" in value or "trial" in value or "bridal" in value or "wedding" in value:
         return "appointment"
-    # Lapse/winback outreach is marketing, not a clinical recall reminder.
-    # Customers who opted into winback_offers or promotional_offers may receive
-    # it; recall-only consent must not be widened into a promotion.
     if "lapsed" in value or "winback" in value:
         return "promotional"
     if "recall" in value:

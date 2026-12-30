@@ -18,9 +18,8 @@ except ImportError:
     has_app = False
 
 
-@pytest.mark.skipif(not has_app, reason="LOUD REASON: app module is not importable, skipping in-process runner test.")
+@pytest.mark.skipif(not has_app, reason="The in-process test requires the app module.")
 def test_runner_no_llm_e1_e3_e4(tmp_path: Path):
-    """Test --no-llm CI gate path over E1, E3, and E4 against in-process app."""
     out_file = tmp_path / "ci_gate_run.json"
     cmd = [
         sys.executable,
@@ -45,7 +44,6 @@ def test_runner_no_llm_e1_e3_e4(tmp_path: Path):
     assert data["summary"]["ci_gate_passed"] is True
     assert data["summary"]["total_actions"] > 0
 
-    # Ensure sets E1, E2, E3, E4 rows are recorded
     sets_present = {r["set"] for r in data["rows"]}
     assert "E1" in sets_present
     assert "E2" in sets_present
@@ -54,7 +52,6 @@ def test_runner_no_llm_e1_e3_e4(tmp_path: Path):
 
 
 def test_min_across_judges_arithmetic():
-    """Assert the min-across-judges, mean, and spread arithmetic with fixed scores."""
     fake_scores = {
         "judge_alpha": {
             "total": 85,
@@ -84,12 +81,10 @@ def test_min_across_judges_arithmetic():
 
     metrics = compute_metrics(fake_scores)
 
-    # Headline is min across judges
     assert metrics["min"] == 60
     assert metrics["mean"] == pytest.approx(73.33, rel=1e-2)
-    assert metrics["spread"] == 25  # 85 - 60
+    assert metrics["spread"] == 25
 
-    # Dimensions
     dims = metrics["dims"]
     assert dims["specificity"]["min"] == 12
     assert dims["specificity"]["mean"] == 15.0
@@ -105,7 +100,6 @@ def test_min_across_judges_arithmetic():
 
 
 def test_assert_action_contract_valid():
-    """Valid action passes contract checks."""
     valid_action = {
         "conversation_id": "conv_123",
         "merchant_id": "m_001",
@@ -126,13 +120,11 @@ def test_assert_action_contract_valid():
 
 
 def test_assert_action_contract_missing_field():
-    """Missing any of the 11 action fields raises AssertionError."""
     action = {
         "conversation_id": "conv_123",
         "merchant_id": "m_001",
         "customer_id": None,
         "send_as": "vera",
-        # missing trigger_id
         "template_name": "tmpl_digest",
         "template_params": [],
         "body": "Some body",
@@ -146,7 +138,6 @@ def test_assert_action_contract_missing_field():
 
 
 def test_assert_action_contract_forbidden_url():
-    """URLs in body are strictly prohibited."""
     action = {
         "conversation_id": "conv_123",
         "merchant_id": "m_001",
@@ -166,7 +157,6 @@ def test_assert_action_contract_forbidden_url():
 
 
 def test_assert_action_contract_duplicate_body():
-    """Duplicate body in the same conversation raises AssertionError."""
     action1 = {
         "conversation_id": "conv_123",
         "merchant_id": "m_001",
@@ -189,7 +179,6 @@ def test_assert_action_contract_duplicate_body():
 
 
 def test_assert_action_contract_invalid_send_as():
-    """Invalid send_as raises AssertionError."""
     action = {
         "conversation_id": "conv_123",
         "merchant_id": "m_001",

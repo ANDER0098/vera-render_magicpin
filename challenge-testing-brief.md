@@ -549,9 +549,3 @@ Treat it as a normal new merchant. The bot should be ready for any context to ar
 
 **Q: Is there a way to query the judge for clarification mid-test?**
 No. The bot has only the contexts it's been pushed. This is intentional — production Vera doesn't get clarifications either.
-
----
-
-## End of testing brief
-
-The two briefs together (`challenge-brief.md` for *what to build* and this one for *how it's tested*) are the complete spec. A team should be able to read both end-to-end in 30 minutes and start coding.

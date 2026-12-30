@@ -1,19 +1,3 @@
-"""Derived-signal engine: fact extraction + deterministic ranking.
-
-This module is the grounding whitelist's source of truth. It turns the four
-context layers (category, merchant, trigger, customer?) into a ranked list of
-:class:`Fact` objects. Every number a composed message may contain must be
-traceable to one of these facts.
-
-Invariants:
-- pure and deterministic: same inputs -> equal Fact list, no clock, no I/O
-- absent source fields yield NO fact (never guess, never default to 0)
-- 40 of 50 merchants are thin (no offers/signals/history/review_themes) and
-  75 of 100 triggers have placeholder payloads; this module must still emit
-  6+ high-salience facts for those cases (identity + performance-vs-peer
-  benchmarks + momentum + cohort + tenure)
-"""
-
 from __future__ import annotations
 
 import re
@@ -52,13 +36,6 @@ _MONTH_FULL = {
 
 @dataclass(frozen=True)
 class Fact:
-    """One verifiable, groundable atom of context.
-
-    ``phrase`` is human copy ready to drop into a message; ``value`` stays raw
-    so the numeral whitelist can canonicalise it; ``json_path`` is provenance
-    (``derived:<formula>`` only for computed ratios); ``citation`` carries a
-    source string (digest items) that frames append as "— <source>".
-    """
 
     key: str
     value: object
@@ -69,12 +46,7 @@ class Fact:
     citation: str = field(default="", compare=False)
 
 
-# ---------------------------------------------------------------------------
-# small helpers
-# ---------------------------------------------------------------------------
-
 def parse_dt(value: Any) -> datetime | None:
-    """Parse ISO-ish date strings; returns None when unparseable."""
     if isinstance(value, datetime):
         return value
     if isinstance(value, date):
@@ -100,7 +72,6 @@ def parse_dt(value: Any) -> datetime | None:
 
 
 def format_day_month(dtm: datetime) -> str:
-    """'2026-04-28' -> '28 April' (deterministic, no year in copy)."""
     return f"{dtm.day} {_MONTH_FULL[dtm.month]}"
 
 
@@ -108,8 +79,6 @@ def _humanize(token: str) -> str:
     return token.replace("_", " ").strip()
 
 
-# analyst words that appear inside dataset note text — reworded at the fact
-# layer so quoted notes can never leak machine vocabulary into copy
 _NOTE_WORD_MAP = {"cohort": "group", "segment": "group", "metric": "number",
                   "delta": "change", "aggregate": "total"}
 
@@ -136,7 +105,6 @@ def _num(value: float) -> str:
 
 
 class _Collector:
-    """Fact accumulator with key de-duplication (first wins)."""
 
     def __init__(self) -> None:
         self._facts: list[Fact] = []
@@ -174,10 +142,6 @@ def _gap_salience(gap_pct: float) -> float:
     return 0.5
 
 
-# ---------------------------------------------------------------------------
-# identity / subscription
-# ---------------------------------------------------------------------------
-
 def _identity_facts(merchant: dict | None, out: _Collector) -> None:
     identity = (merchant or {}).get("identity") or {}
     base = "merchant.identity"
@@ -205,7 +169,7 @@ def _identity_facts(merchant: dict | None, out: _Collector) -> None:
                 f"{base}.languages", "identity", 0.3)
     established = identity.get("established_year")
     if isinstance(established, int) and 1900 < established < 2100:
-        pass  # tenure needs `now`; added in derive_facts
+        pass
 
 
 def _subscription_facts(merchant: dict | None, out: _Collector) -> None:
@@ -232,10 +196,6 @@ def _subscription_facts(merchant: dict | None, out: _Collector) -> None:
                 f"{base}.days_since_expiry", "subscription", 0.7)
 
 
-# ---------------------------------------------------------------------------
-# performance vs peers
-# ---------------------------------------------------------------------------
-
 _PERF_PAIRS = (
     ("views", "avg_views_30d", "views in 30 days"),
     ("calls", "avg_calls_30d", "calls in 30 days"),
@@ -244,10 +204,6 @@ _PERF_PAIRS = (
 
 
 def _scope_text(peer: dict) -> str:
-    """Human rendering of ``peer_stats.scope`` — never the raw slug.
-
-    'metro_unisex_salons_2026' -> 'metro unisex-salon' (the phrase reads
-    '... vs the 4.0% metro unisex-salon average')."""
     scope = peer.get("scope")
     if isinstance(scope, str) and scope:
         from harness.internal_vocab import scope_display
@@ -313,7 +269,6 @@ def _performance_facts(category: dict | None, merchant: dict | None,
                         f" / category.peer_stats.{peer_key}",
                         "delta", _gap_salience(gap_pct))
 
-    # derived rates (json_path = "derived:<formula>")
     views = perf.get("views")
     calls = perf.get("calls")
     directions = perf.get("directions")
@@ -353,10 +308,6 @@ def _performance_facts(category: dict | None, merchant: dict | None,
                 0.75 if abs(value) >= 0.15 else 0.5,
             )
 
-
-# ---------------------------------------------------------------------------
-# cohort (customer_aggregate) — keys read dynamically
-# ---------------------------------------------------------------------------
 
 _COHORT_LABELS = {
     "total_unique_ytd": ("unique customers this year", 0.5),
@@ -415,7 +366,6 @@ def _cohort_facts(category: dict | None, merchant: dict | None,
                         f"derived:lapsed_share_pct = {key} / total_unique_ytd",
                         "cohort", 0.65 if share >= 12 else 0.45)
 
-    # category-specific peer ratios worth surfacing even without a merchant side
     for key in ("avg_post_freq_days", "avg_photos", "avg_rating", "avg_review_count"):
         peer_value = peer.get(key)
         if isinstance(peer_value, (int, float)) and peer_value:
@@ -431,12 +381,7 @@ def _cohort_facts(category: dict | None, merchant: dict | None,
                     f"category.peer_stats.{key}", "benchmark", 0.3)
 
 
-# ---------------------------------------------------------------------------
-# category assets
-# ---------------------------------------------------------------------------
-
 def _month_in_range(month_range: str, month: int) -> bool:
-    """Parse 'Nov-Feb', 'Oct-Dec', 'Apr-Jun', 'Jan', 'Feb 14' incl. wrap-around."""
     text = (month_range or "").strip().lower()
     if not text:
         return False
@@ -454,7 +399,7 @@ def _month_in_range(month_range: str, month: int) -> bool:
     start, end = months[0], months[-1]
     if start <= end:
         return start <= month <= end
-    return month >= start or month <= end  # wrap-around, e.g. Nov-Feb
+    return month >= start or month <= end
 
 
 def _category_asset_facts(category: dict | None, now: datetime,
@@ -492,8 +437,6 @@ def _category_asset_facts(category: dict | None, now: datetime,
         if summary:
             out.add(f"digest_{digest_id}_summary", summary, str(summary),
                     f"category.digest[{i}].summary", "digest", 0.3, citation=source)
-            # D5: the percentage in a digest summary is whitelisted explicitly
-            # so frames can lead with it (the 50/50 case study does)
             stat = re.search(r"(\d{1,3})\s?%", str(summary))
             if stat:
                 pct_value = int(stat.group(1))
@@ -576,10 +519,6 @@ def _category_asset_facts(category: dict | None, now: datetime,
                 "journals: " + ", ".join(str(j) for j in journals),
                 "category.professional_journals", "content", 0.2)
 
-
-# ---------------------------------------------------------------------------
-# merchant offers, signals, review themes
-# ---------------------------------------------------------------------------
 
 def _offer_facts(merchant: dict | None, out: _Collector) -> None:
     from harness.internal_vocab import humanize_title
@@ -684,10 +623,6 @@ def _review_facts(merchant: dict | None, out: _Collector) -> None:
             out.add(f"review_quote_{name}", quote, f'customers say: "{quote}"',
                     f"merchant.review_themes[{i}].common_quote", "review", 1.0)
 
-
-# ---------------------------------------------------------------------------
-# trigger payload
-# ---------------------------------------------------------------------------
 
 _DATE_KEYS = {
     "due_date", "wedding_date", "stock_runs_out_iso", "deadline_iso",
@@ -875,7 +810,6 @@ def _trigger_facts(category: dict | None, trigger: dict | None,
                 if sub:
                     out.extend([sub])
 
-    # indirection: top_item_id / digest_item_id / alert_id -> category.digest[]
     for id_key in ("top_item_id", "digest_item_id", "alert_id"):
         item_id = payload.get(id_key)
         resolved = _resolve_digest_item(category, item_id)
@@ -911,10 +845,6 @@ def _trigger_facts(category: dict | None, trigger: dict | None,
                     f"category.digest[{i}].date", "digest", 0.7, citation=source)
 
 
-# ---------------------------------------------------------------------------
-# customer
-# ---------------------------------------------------------------------------
-
 _SCOPE_INTENTS: dict[str, set[str]] = {
     "refill": {"refill_reminders", "delivery_notifications"},
     "recall": {"recall_reminders", "recall_alerts", "treatment_followup"},
@@ -931,7 +861,6 @@ _INTENT_PRIORITY = ("refill", "recall", "appointment", "promotional")
 
 
 def consent_allows(scope: list[str] | None, intent: str) -> bool:
-    """True when the consent scope list covers *intent*."""
     if not scope:
         return False
     allowed = _SCOPE_INTENTS.get(intent, set())
@@ -939,12 +868,6 @@ def consent_allows(scope: list[str] | None, intent: str) -> bool:
 
 
 def permitted_intent(customer: dict | None) -> str:
-    """The strongest outreach intent this customer consented to.
-
-    Returns one of ``refill|recall|appointment|promotional|none``. A customer
-    scoped only to recall/appointment reminders must never receive a
-    promotional offer frame.
-    """
     scope = ((customer or {}).get("consent") or {}).get("scope") or []
     if not isinstance(scope, list):
         return "none"
@@ -1029,7 +952,6 @@ def _customer_facts(merchant: dict | None, customer: dict | None,
         out.add("customer_delivery_address", preferences["delivery_address"],
                 "delivery address saved", f"{base}.preferences.delivery_address",
                 "customer", 0.5)
-    # cheapest personalisation points in the dataset — always worth surfacing
     stylist = preferences.get("preferred_stylist")
     if stylist:
         out.add("customer_preferred_stylist", stylist,
@@ -1056,12 +978,7 @@ def _customer_facts(merchant: dict | None, customer: dict | None,
                 f"{base}.consent.scope", "customer", 0.5)
 
 
-# ---------------------------------------------------------------------------
-# main entry points
-# ---------------------------------------------------------------------------
-
 def is_placeholder_trigger(trigger: dict | None) -> bool:
-    """True when the trigger payload carries no real data (placeholder flag)."""
     payload = (trigger or {}).get("payload")
     return isinstance(payload, dict) and bool(payload.get("placeholder"))
 
@@ -1069,10 +986,6 @@ def is_placeholder_trigger(trigger: dict | None) -> bool:
 def derive_facts(category: dict | None, merchant: dict | None,
                  trigger: dict | None, customer: dict | None,
                  now: datetime) -> list[Fact]:
-    """Extract every computable Fact from the four context layers.
-
-    Absent source fields are skipped silently. Deterministic; pure.
-    """
     out = _Collector()
     _identity_facts(merchant, out)
     established = ((merchant or {}).get("identity") or {}).get("established_year")
@@ -1103,15 +1016,6 @@ _BUCKET_ORDER = {"trigger": 0, "digest": 0, "seasonal": 1, "delta": 2,
 
 
 def rank_facts(facts: list[Fact], trigger: dict | None) -> list[Fact]:
-    """Deterministic ranking (no randomness; ties break by key alphabetically).
-
-    1. trigger payload facts + resolved digest facts (salience 1.0) — dates and
-       numbers first, then lists, then strings, then booleans
-    2. in-season seasonal beats
-    3. material peer gaps (|gap| >= 15%)
-    4. offers (active before expired), cohort, reviews, momentum
-    5. trends, content, benchmarks, identity, subscription
-    """
     def trigger_subrank(fact: Fact) -> int:
         if not fact.kind == "trigger":
             return 0
@@ -1145,12 +1049,6 @@ def rank_facts(facts: list[Fact], trigger: dict | None) -> list[Fact]:
 def pick_primary(facts: list[Fact], trigger: dict | None, *,
                  merchant: dict | None = None, category: dict | None = None,
                  now: datetime | None = None) -> Fact | None:
-    """The single highest-ranked fact — the judge's 'Decision quality' anchor.
-
-    Delegates to :func:`vera.signals.diagnose.diagnose(...).primary` so the
-    anchor is the ONE signal a diagnosis picked, not merely the top-ranked
-    fact. Falls back to ranked order when diagnosis cannot run.
-    """
     try:
         from .diagnose import diagnose
 
@@ -1165,6 +1063,5 @@ def pick_primary(facts: list[Fact], trigger: dict | None, *,
 
 
 def facts_by_kind(facts: list[Fact], *kinds: str) -> list[Fact]:
-    """All facts whose kind is in *kinds*, ranked order."""
     wanted = set(kinds)
     return [f for f in rank_facts(facts, trigger=None) if f.kind in wanted]

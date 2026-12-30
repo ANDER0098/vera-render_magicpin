@@ -1,5 +1,3 @@
-"""Small, concurrency-safe SQLite cache for provider text and action results."""
-
 from __future__ import annotations
 
 import hashlib

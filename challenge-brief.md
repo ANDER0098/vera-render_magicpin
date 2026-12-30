@@ -1,6 +1,6 @@
 # magicpin AI Challenge — Build a Merchant AI Assistant ("Vera")
 
-**Status**: Brief — designed to be loaded as standalone context in a fresh AI session.
+Challenge requirements and evaluation criteria for the Vera submission.
 **Last updated**: 2026-04-26
 **Audience**: Challenge participants + the AI judge that will evaluate submissions.
 
@@ -450,15 +450,9 @@ You can also use retrieval (e.g., embed the category digest items, retrieve the 
 
 ---
 
-## 14. Logistics (placeholders — fill in for your run)
+## 14. Submission
 
-- **Eligibility**: <e.g., undergrad/grad CS or related, India-based or remote>
-- **Team size**: solo or pairs
-- **Submission window**: <e.g., 14 days from launch>
-- **Deliverables**: as in §7
-- **Compute reimbursement**: <e.g., ₹X for API costs>
-- **Prizes**: <top 1 / top 3 / honorable mentions>
-- **Selection outcomes**: <e.g., top N invited to final on-site round>
+Teams can enter solo or in pairs. Section 7 lists the deliverables.
 
 ---
 
@@ -471,17 +465,13 @@ You can also use retrieval (e.g., embed the category digest items, retrieve the 
 
 ---
 
-## 16. What gets shared with the judge in the new session
+## 16. Evaluation inputs
 
-When a fresh AI session starts to evaluate submissions, the judge gets:
-
-1. **This brief** (the entire document you're reading) — full context.
+1. The challenge brief.
 2. **The base dataset** (categories/, merchants/, customers/, triggers/).
 3. **The post-submission context injections** (new digest items, updated performance, new triggers, optional customer contexts).
 4. **The submitted bot artifacts** (`bot.py`, `submission.jsonl`, optional `conversation_handlers.py`, `README.md`).
 5. **The 5-dimension rubric** (§8) and the replay-test instructions.
-
-That's everything the judge needs. No prior context from this session is required.
 
 ---
 
@@ -534,11 +524,3 @@ Wed, 2 for Thu, or tell us a time that works.
 - Merchant fit: real catalog price, real open slots
 - Trigger relevance: explicitly names the 6-month recall
 - Customer fit: name, language mix, evening preference honored, multi-choice slot offer (allowed for booking flows)
-
----
-
-## End of brief
-
-This document is everything the next session needs. Save it as `challenge-brief.md` and load it into the judge session along with the dataset and the submitted bot artifacts.
-
-Good luck. Build something better than today's Vera.

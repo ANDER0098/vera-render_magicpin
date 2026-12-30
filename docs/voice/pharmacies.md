@@ -1,6 +1,4 @@
-# Voice Playbook — Pharmacies & Medical Stores
-
-> This document is the authoring brief for the pharmacies copy lane. A weaker model following it must produce **trustworthy-precise** copy that reads like a knowledgeable neighbourhood pharmacist — never retail-promo, never alarmist, and never crossing into dosage advice. Every number cited below is sourced from `expanded/` data files.
+# Vera messages for Pharmacies & Medical Stores
 
 ---
 
@@ -72,7 +70,7 @@ For customer-facing messages (refill reminders, health content, seasonal tips), 
 
 ---
 
-## 4. THE FIVE COMPULSION LEVERS THAT WORK HERE
+## 4. Message priorities
 
 Ranked for the pharmacies vertical, strongest to weakest.
 

@@ -1,5 +1,3 @@
-"""Shared fixtures for the grounding-layer test suite."""
-
 import json
 import sys
 from datetime import datetime, timezone

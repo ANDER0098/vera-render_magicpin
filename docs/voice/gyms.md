@@ -1,6 +1,4 @@
-# Voice Playbook — Gyms & Fitness
-
-> Vera's authoring brief for the copy lane. Tone: energetic-disciplined. Register: coach to member.
+# Vera messages for Gyms & Fitness
 
 ---
 
@@ -66,7 +64,7 @@ Vera speaks to gym and fitness studio owners the way a senior coach talks to a p
 
 ---
 
-## 4. THE FIVE COMPULSION LEVERS THAT WORK HERE
+## 4. Message priorities
 
 Ranked by effectiveness for the gym vertical, sourced from challenge-brief section 10. Levers 3 (social proof) and 7 (asking the merchant) are under-fired by production Vera — these are our edge.
 
@@ -283,7 +281,7 @@ Gym merchants in the dataset speak English (primary) with some Hindi. The code-m
 **AFTER (rewrite):**
 > "Karthik, views 30% neeche hain — April-June ka normal lull hai, -25 to -35% range sab metro gyms mein. Action: ad spend rok lo, Sept-Oct ke liye bachao. Abhi 245 members hain — unke liye ek summer challenge draft karun jo attendance hold kare?"
 
-**Why it scores higher:** Numbers lead, the reframe is one sentence instead of three, the member count grounds it, and the CTA proposes a specific deliverable.
+**Rationale** Numbers lead, the reframe is one sentence instead of three, the member count grounds it, and the CTA proposes a specific deliverable.
 
 ---
 
@@ -297,7 +295,7 @@ Gym merchants in the dataset speak English (primary) with some Hindi. The code-m
 **AFTER (rewrite):**
 > "Hi Rashmi, Karthik from PowerHouse HSR Layout here. 57 din hue — happens to most members, koi judgment nahi. Weight-loss track par thi — naye Tue/Thu HIIT class mein ek free trial spot hold karun? 45 min, 6:30pm. Reply YES — no commitment, no auto-charge."
 
-**Why it scores higher:** Maps weight-loss to a specific HIIT class with day, time, and duration. Integrates the free trial naturally. Removes barriers explicitly ("no commitment, no auto-charge"). Shorter and sharper.
+**Rationale** Maps weight-loss to a specific HIIT class with day, time, and duration. Integrates the free trial naturally. Removes barriers explicitly ("no commitment, no auto-charge"). Shorter and sharper.
 
 ---
 
@@ -311,4 +309,4 @@ Gym merchants in the dataset speak English (primary) with some Hindi. The code-m
 **AFTER (rewrite):**
 > "Pooja, gym data update: 6-8am weekday slots across 200+ partner gyms 60% capacity par chalte hain vs 90%+ evening mein. Bend & Burn ke 65 calls strong hain — lekin ek 7am class add karke morning footfall bhi capture kar sakte ho. Yoga ya HIIT — ek Google post draft kar dun?"
 
-**Why it scores higher:** Replaces the stub with actual content from the schedule density digest, uses correct gym vocabulary ("footfall", "capacity"), drops "patient-ed note", and proposes a specific next step.
+**Rationale** Replaces the stub with actual content from the schedule density digest, uses correct gym vocabulary ("footfall", "capacity"), drops "patient-ed note", and proposes a specific next step.

@@ -1,14 +1,3 @@
-"""Grounding validator: hard/soft checks + deterministic repair.
-
-This module is the bot's immune system: it decides what an LLM-composed (or
-fallback-composed) message is *allowed* to say. Hard violations block the
-send; soft violations warn and may be repaired.
-
-Invariant: ``validate`` and ``repair`` are pure and deterministic. ``repair``
-is idempotent and never introduces a numeral (it only deletes, strips or
-reorders).
-"""
-
 from __future__ import annotations
 
 import re
@@ -33,14 +22,10 @@ __all__ = ["Violation", "validate", "repair", "has_hard", "grounding_map"]
 
 @dataclass(frozen=True)
 class Violation:
-    code: str       # e.g. "ungrounded_numeral"
+    code: str
     detail: str
-    severity: str   # "hard" | "soft"
+    severity: str
 
-
-# ---------------------------------------------------------------------------
-# patterns
-# ---------------------------------------------------------------------------
 
 _URL_EXPLICIT = re.compile(r"(?:https?://|www\.)", re.IGNORECASE)
 _URL_BARE_DOMAIN = re.compile(
@@ -57,8 +42,6 @@ _JARGON_RE = re.compile(
     r"slug|json|schema|signal|categorycontext|tick|endpoint|llm)\b|digest item",
     re.IGNORECASE,
 )
-# Defect A format-level leaks: machine glyphs, snake_case, 3+-part hyphen
-# slugs, analyst labels, and analyst vocabulary.
 _INTERNAL_GLYPHS = re.compile(r"[_<>=]")
 _SNAKE_CASE = re.compile(r"\b[a-z]+_[a-z_]+\b")
 _HYPHEN_SLUG = re.compile(r"\b[a-z]+(?:-[a-z0-9]+){2,}\b", re.IGNORECASE)
@@ -68,20 +51,15 @@ _ANALYST_WORD = re.compile(
     r"aggregate|snapshot|derived|whitelist|validator|frame|fallback|composer)\b",
     re.IGNORECASE,
 )
-# D1: id-shaped machine values (digest ids like d_2026W17_jida_fluoride)
 _ID_SLUG = re.compile(r"\b[dcmt]_\d{0,4}[A-Za-z0-9_]*\b|\b[a-z]_[a-z0-9]{2,}\b", re.IGNORECASE)
-# D2: causal connectives — licensed only via Diagnosis.licensed_claims
 _CAUSAL_PHRASES = (
     "because", "isliye", "ki wajah se", "wajah se", "effect dikh raha",
     "asr dikh raha", "leading to", "causing", "caused", "so that's why",
     "means that", "is why", "result of", "due to", "ke karan", "kyunki",
 )
-# standalone "karan" is deliberately NOT checked — it is a common Indian
-# first name; "ke karan" (the causal phrase) is checked instead
 _CAUSAL_WORDS = re.compile(
     r"\b(?:because|isliye|causing|caused|matlab)\b", re.IGNORECASE,
 )
-# D6: trend/demand claims that require a source when one exists in context
 _DEMAND_CLAIM = re.compile(
     r"\bdemand\b|yoY|\bsearches\b|\bshelves?\b", re.IGNORECASE,
 )
@@ -93,9 +71,6 @@ _PROMO_MARKERS = re.compile(
     r"\bflat\b|\bdeal\b|\bspecial offer\b|\bpromo\b|\blimited period\b|\bhurry\b|% off on",
     re.IGNORECASE,
 )
-# A price is promotional framing only when it is attached to offer/deal wording
-# ("get the X @ Rs.99 offer") — quoting a catalog service price verbatim
-# ("Bridal Trial @ Rs.999") in a consented context is not a promo.
 _PRICE_PROMO = re.compile(
     r"\b(?:offer|deal|promo|package)\b[^.?!]*@\s?(?:Rs\.?|₹)\s?\d"
     r"|@\s?(?:Rs\.?|₹)\s?\d[^.?!]*\b(?:offer|deal|promo)\b",
@@ -116,12 +91,6 @@ _DASH_SEP = re.compile(r"\s[—–]\s")
 
 
 def _split_citation(body: str) -> tuple[str, str]:
-    """Split a trailing '— source' citation off the body.
-
-    A citation tail never ends with sentence punctuation (it is a source
-    string like 'JIDA Oct 2026, p.14' — internal dots are fine). Prose after a
-    dash always ends with .!? so it is not mistaken for a citation.
-    """
     last = None
     for match in _DASH_SEP.finditer(body):
         last = match
@@ -147,8 +116,6 @@ def _sentences(body: str) -> list[str]:
 
 
 def _ask_count(body: str) -> int:
-    """Number of ask-bearing sentences (a '?' and its 'shall i' phrasing are
-    ONE ask — count per sentence, not per marker)."""
     count = 0
     for sentence in _sentences(body):
         if (_QUESTION in sentence or _REPLY_TOKEN.search(sentence)
@@ -161,10 +128,6 @@ def _reply_token_count(body: str) -> int:
     return len(_REPLY_TOKEN.findall(body))
 
 
-# ---------------------------------------------------------------------------
-# validation
-# ---------------------------------------------------------------------------
-
 def validate(body: str, cta: str, send_as: str, *, facts: list[Fact],
              voice: Voice, category: dict | None = None,
              merchant: dict | None = None, customer: dict | None = None,
@@ -174,10 +137,8 @@ def validate(body: str, cta: str, send_as: str, *, facts: list[Fact],
              scope: str | None = None,
              trigger: dict | None = None,
              licensed_claims: Iterable[str] = ()) -> list[Violation]:
-    """Run every hard and soft check. Returns the violation list (maybe empty)."""
     violations: list[Violation] = []
 
-    # --- required fields / empty -------------------------------------------
     if not body or not body.strip():
         violations.append(Violation("empty_body", "body is blank", "hard"))
         violations.append(Violation("missing_required_field", "body missing", "hard"))
@@ -187,7 +148,6 @@ def validate(body: str, cta: str, send_as: str, *, facts: list[Fact],
     if send_as not in ("vera", "merchant_on_behalf"):
         violations.append(Violation("missing_required_field", f"send_as invalid: {send_as!r}", "hard"))
 
-    # --- numerals -----------------------------------------------------------
     whitelist = build_whitelist(facts, voice)
     if str(cta) == "multi_choice_slot":
         whitelist |= {str(i) for i in range(1, 10)}
@@ -201,7 +161,6 @@ def validate(body: str, cta: str, send_as: str, *, facts: list[Fact],
             Violation("ungrounded_numeral", f"'{token}' has no backing fact", "hard")
         )
 
-    # --- vocabulary / script / jargon ---------------------------------------
     for taboo in voice.vocab_taboo:
         if taboo and taboo.strip() and taboo.lower() in body.lower():
             violations.append(Violation("taboo_vocab", f"taboo string '{taboo}'", "hard"))
@@ -216,10 +175,6 @@ def validate(body: str, cta: str, send_as: str, *, facts: list[Fact],
             Violation("jargon_leak", "internal jargon: " + ", ".join(jargon_hits), "hard")
         )
 
-    # --- internal enum / machine-format leakage (Defect A) --------------------
-    # '— <source>' citations are verbatim dataset data (a source string may
-    # itself contain 'aggregate', 'Google Trends', etc.) — leak checks scan
-    # the copy with every known citation string removed
     leak_scan, _cit = _split_citation(body)
     for fact in facts:
         if fact.citation and fact.citation in leak_scan:
@@ -247,7 +202,6 @@ def validate(body: str, cta: str, send_as: str, *, facts: list[Fact],
                       "hard")
         )
 
-    # --- D1: generic payload/preference enum net ------------------------------
     net_hits = _payload_net_hits(leak_scan, trigger, customer)
     if net_hits:
         violations.append(
@@ -256,7 +210,6 @@ def validate(body: str, cta: str, send_as: str, *, facts: list[Fact],
                       "hard")
         )
 
-    # --- D2: causal claims must be licensed by the diagnosis ------------------
     causal = _unlicensed_causal(body, licensed_claims)
     if causal:
         violations.append(
@@ -265,7 +218,6 @@ def validate(body: str, cta: str, send_as: str, *, facts: list[Fact],
                       "hard")
         )
 
-    # --- D3: fact dump — many numerals from one source ------------------------
     dump = _fact_dump_path(body, facts, voice, str(cta), str(trigger.get("kind") or "") if trigger else "")
     if dump:
         violations.append(
@@ -274,7 +226,6 @@ def validate(body: str, cta: str, send_as: str, *, facts: list[Fact],
                       "hard")
         )
 
-    # --- D5: an offer's condition may be reworded but never dropped -----------
     condition = _dropped_offer_condition(body, facts)
     if condition:
         violations.append(
@@ -295,7 +246,6 @@ def validate(body: str, cta: str, send_as: str, *, facts: list[Fact],
             Violation("self_reintroduction", "mentions Vera after the first touch", "hard")
         )
 
-    # --- CTA shape -----------------------------------------------------------
     multi_choice = str(cta) == "multi_choice_slot"
     asks = _ask_count(body)
     replies = _reply_token_count(body)
@@ -314,7 +264,6 @@ def validate(body: str, cta: str, send_as: str, *, facts: list[Fact],
     if str(cta) != "none" and not has_ask and core_body:
         violations.append(Violation("cta_not_last", "ask is not in the final sentence", "hard"))
 
-    # --- repetition / plagiarism ---------------------------------------------
     normalized = normalize_text(body)
     for prior in prior_bodies:
         if prior and normalize_text(prior) == normalized:
@@ -328,9 +277,6 @@ def validate(body: str, cta: str, send_as: str, *, facts: list[Fact],
                 Violation("plagiarism", f"8-gram overlap with case corpus: '{sample}...'", "hard")
             )
 
-    # --- routing ---------------------------------------------------------------
-    # scope may be supplied by the caller (trigger.scope); otherwise infer from
-    # customer presence — a supplied customer means a customer-facing send.
     effective_scope = scope or ("customer" if customer is not None else "merchant")
     expected_send_as = "merchant_on_behalf" if effective_scope == "customer" else "vera"
     if send_as != expected_send_as:
@@ -340,7 +286,6 @@ def validate(body: str, cta: str, send_as: str, *, facts: list[Fact],
                       "hard")
         )
 
-    # --- consent ----------------------------------------------------------------
     if customer is not None and effective_scope == "customer":
         intent = permitted_intent(customer)
         if intent != "promotional" and (_PROMO_MARKERS.search(body) or _PRICE_PROMO.search(body)):
@@ -349,7 +294,6 @@ def validate(body: str, cta: str, send_as: str, *, facts: list[Fact],
                           f"promotional content but permitted intent is '{intent}'", "hard")
             )
 
-    # --- soft checks --------------------------------------------------------------
     if len(body) > 480:
         violations.append(Violation("body_too_long", f"{len(body)} chars", "soft"))
     if len(body.strip()) < 60:
@@ -373,7 +317,7 @@ def validate(body: str, cta: str, send_as: str, *, facts: list[Fact],
 
     if voice.lang != "en":
         marker_count = sum(1 for marker in ("namaste", "ji", "kya", "nahi", "hai", "apke", "aap",
-                                            "kar", "ya", "chahiye", "ready", "hain") 
+                                            "kar", "ya", "chahiye", "ready", "hain")
                            if marker in body.lower())
         if marker_count == 0:
             violations.append(
@@ -396,12 +340,8 @@ def validate(body: str, cta: str, send_as: str, *, facts: list[Fact],
         and re.search(r"\b(?:sample|draft|starter)\b", body, re.IGNORECASE)
     )
     if concrete_active_plan:
-        # The requested topic inside a concrete sample is the relevant
-        # specificity for this intent; unrelated metrics lower quality.
         pass
     elif tier1 <= 1:
-        # a frame that cannot reach two grounded numerals is a bug, not a
-        # data problem — every category is dense with numbers
         violations.append(Violation("weak_specificity", f"only {tier1} grounded numerals", "hard"))
     elif tier1 == 2:
         violations.append(Violation("weak_specificity", "only 2 grounded numerals", "soft"))
@@ -412,7 +352,6 @@ def validate(body: str, cta: str, send_as: str, *, facts: list[Fact],
             Violation("no_source_citation", "research/compliance/trend claim without a '— source' suffix", "soft")
         )
 
-    # --- D5: digest quantification — trial_n and summary % render together ----
     quant_reported = False
     for fact in facts:
         if quant_reported:
@@ -436,8 +375,6 @@ def validate(body: str, cta: str, send_as: str, *, facts: list[Fact],
 
 
 def _non_latin_chars(body: str) -> set[str]:
-    """Characters outside Latin letters/digits, common punctuation, ₹ and the
-    allowed emoji set."""
     bad: set[str] = set()
     for ch in body:
         if ch.isascii():
@@ -446,20 +383,15 @@ def _non_latin_chars(body: str) -> set[str]:
             continue
         category = _char_category(ch)
         if category in ("Lu", "Ll", "Lm", "Lo", "Nd"):
-            # letters/digits must be Latin-1 range (excludes Devanagari etc.)
             if ord(ch) > 0x24F:
                 bad.add(ch)
         elif category in ("Sc", "Sk", "Po", "Pd", "Ps", "Pe", "Pi", "Pf", "Pc", "Sm", "So", "Zs"):
-            # currency/punct/symbols allowed within Latin-1 + typographic range
             if ord(ch) > 0x20BF:
                 bad.add(ch)
     return bad
 
 
 def _scan_normalize(text: str) -> str:
-    """Lowercase and fold every non-alphanumeric run to a single space, so
-    'metro-unisex-salons-2026' and 'metro_unisex_salons_2026' both scan as
-    'metro unisex salons 2026'."""
     return re.sub(r"[^0-9a-z]+", " ", text.lower()).strip()
 
 
@@ -471,12 +403,6 @@ def _blocked_vocab() -> frozenset[str]:
 
 
 def _internal_vocab_hits(body: str) -> list[str]:
-    """All blocked internal-vocab surface forms present in *body*.
-
-    Multi-word forms match as substrings of the scan-normalised body;
-    single-word forms match on word boundaries (so 'pro' never fires inside
-    'provider' — and 'pro' is sanctioned anyway).
-    """
     vocab = _blocked_vocab()
     if not vocab:
         return []
@@ -496,9 +422,6 @@ def _internal_vocab_hits(body: str) -> list[str]:
 
 
 def _leak_hits_all(body: str) -> list[str]:
-    """Vocabulary hits plus every format-level leak (glyphs, snake_case,
-    hyphen slugs, analyst labels, analyst words, machine ids) — the complete
-    Defect-A surface used by repair."""
     hits = _internal_vocab_hits(body)
     hits += [f"glyph {ch!r}" for ch in sorted(set(_INTERNAL_GLYPHS.findall(body)))]
     if _SNAKE_CASE.search(body):
@@ -517,8 +440,6 @@ def _leak_hits_all(body: str) -> list[str]:
 
 def _payload_net_hits(body: str, trigger: dict | None,
                       customer: dict | None) -> list[str]:
-    """D1 generic net: 2+-token surface variants of the trigger's payload
-    strings (and customer preference values) present in the body."""
     from harness.internal_vocab import payload_net_variants
 
     if not body:
@@ -533,9 +454,6 @@ def _payload_net_hits(body: str, trigger: dict | None,
 
 
 def _unlicensed_causal(body: str, licensed_claims: Iterable[str]) -> str | None:
-    """D2: the first causal connective in *body* that the diagnosis did not
-    license. Phrases match as substrings of the scan-normalised body; single
-    words match on word boundaries."""
     licensed = {str(c).lower().strip() for c in (licensed_claims or ())}
     norm_dense = re.sub(r"\s+", " ", _scan_normalize(body))
     for phrase in _CAUSAL_PHRASES:
@@ -561,11 +479,6 @@ def _is_date_token(token: str) -> bool:
 
 def _fact_dump_path(body: str, facts: list[Fact], voice: Voice, cta: str,
                     trigger_kind: str) -> tuple[str, int] | None:
-    """D3: more than 2 same-family numerals from ONE source list rendered in
-    a single body — a fact dump. Checked directly against LIST-valued facts
-    (payload trend lists etc.), independent of grounding attribution order.
-    Date tokens are anchors, not dump material; molecule/slot list frames
-    are exempt (the list IS the point of the message)."""
     if trigger_kind == "chronic_refill_due" or cta == "multi_choice_slot":
         return None
     body_digits = re.sub(r"[^0-9]", "", body)
@@ -589,10 +502,6 @@ def _fact_dump_path(body: str, facts: list[Fact], voice: Voice, cta: str,
 
 
 def _dropped_offer_condition(body: str, facts: list[Fact]) -> str | None:
-    """D5: an offer with a threshold/eligibility clause is referenced in the
-    body without its threshold numbers. Rewording is fine; dropping is not.
-    Referenced = the offer's threshold-free title phrase (or its price)
-    appears in the body — shared single words like 'free' do not count."""
     norm_dense = re.sub(r"\s+", " ", _scan_normalize(body))
     body_digits = re.sub(r"[^0-9]", "", body)
     for fact in facts:
@@ -623,8 +532,6 @@ def _dropped_offer_condition(body: str, facts: list[Fact]) -> str | None:
 
 
 def _demand_claim_present(body: str, facts: list[Fact]) -> bool:
-    """D6: the body asserts a market-trend/demand claim AND a sourced digest
-    item exists in context — then a citation is required."""
     if not _DEMAND_CLAIM.search(body):
         return False
     return any(f.kind == "digest" and f.citation for f in facts)
@@ -633,10 +540,6 @@ def _demand_claim_present(body: str, facts: list[Fact]) -> bool:
 def _char_category(ch: str) -> str:
     return unicodedata.category(ch)
 
-
-# ---------------------------------------------------------------------------
-# repair
-# ---------------------------------------------------------------------------
 
 _REPAIRABLE_HARD = {
     "url_present", "jargon_leak", "cta_not_last", "multiple_ctas",
@@ -664,11 +567,6 @@ def _strip_bad_chars(body: str) -> str:
 
 def repair(body: str, violations: list[Violation], facts: list[Fact],
            voice: Voice) -> str | None:
-    """Attempt a minimal deterministic fix. Returns None when unrepairable.
-
-    Idempotent: repairing a clean body returns it unchanged. Never introduces
-    a numeral — only deletions, strippings and reorders.
-    """
     if not body or not body.strip():
         return None
     codes = {v.code for v in violations}
@@ -717,14 +615,13 @@ def repair(body: str, violations: list[Violation], facts: list[Fact],
             bad_here = [t for t in tokens if t in offending]
             is_last = sentence is sentences[-1]
             if bad_here and (is_last or len(sentences) - len(kept) <= 1):
-                return None  # would need to drop the CTA — not repairable
+                return None
             if bad_here:
                 continue
             kept.append(sentence)
         if not kept:
             return None
         working = " ".join(kept)
-        # restore a missing final punctuation
         if working and working[-1] not in ".!?":
             working += "."
 
@@ -748,8 +645,6 @@ def repair(body: str, violations: list[Violation], facts: list[Fact],
             working = " ".join(fixed)
 
     if "internal_vocab_leak" in codes:
-        # first apply the safe rewrite map (which also strips glyphs, prices
-        # like '> Rs.499' and month ranges), then drop any clause still leaking
         from harness.internal_vocab import rewrite_internal
 
         working = rewrite_internal(working)
@@ -791,12 +686,6 @@ def repair(body: str, violations: list[Violation], facts: list[Fact],
 
 
 def grounding_map(body: str, facts: list[Fact], voice: Voice) -> list[str]:
-    """Numeral -> json_path provenance lines for the rationale field.
-
-    Attribution prefers the fact whose raw VALUE canonicalises to the numeral;
-    phrase matches are the fallback (a phrase like '1,480 views in 30 days'
-    mentions '30' without the numeral belonging to that fact).
-    """
     whitelist = build_whitelist(facts, voice)
     value_index: dict[str, list[str]] = {}
     phrase_index: dict[str, list[str]] = {}

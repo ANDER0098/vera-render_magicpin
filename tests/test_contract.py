@@ -1,9 +1,3 @@
-"""Black-box HTTP contract checks for the Magicpin Vera challenge bot.
-
-The official starter pack's reference module is ``bot.py``. Set BOT_MODULE=app
-if the implementation is instead exposed as ``app:app``.
-"""
-
 from __future__ import annotations
 
 import importlib

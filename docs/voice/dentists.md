@@ -1,6 +1,4 @@
-# Voice Playbook — Dentists
-
-> This document is the authoring brief for the dentists copy lane. A weaker model following it must produce **clinical-peer copy**, never retail-promo copy. Every number cited below is sourced from `expanded/` data files.
+# Vera messages for Dentists
 
 ---
 
@@ -81,7 +79,7 @@ Tone markers: cite your source, give the sample size, state the patient segment 
 
 ---
 
-## 4. THE FIVE COMPULSION LEVERS THAT WORK HERE
+## 4. Message priorities
 
 Ranked for the dentists vertical, strongest to weakest. Production Vera barely fires levers 3 and 5 — these are where we gain the most edge.
 

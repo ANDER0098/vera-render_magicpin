@@ -1,5 +1,3 @@
-"""Unit tests for evaluation sets E1, E2, E3, E4."""
-
 from __future__ import annotations
 
 import json
@@ -36,7 +34,6 @@ def test_e1_placeholders() -> None:
 
 
 def test_determinism() -> None:
-    """Building the evaluation sets twice yields byte-identical files."""
     with tempfile.TemporaryDirectory() as d1, tempfile.TemporaryDirectory() as d2:
         dir1 = Path(d1)
         dir2 = Path(d2)
@@ -51,7 +48,6 @@ def test_determinism() -> None:
 
 
 def test_e3_context_pushes() -> None:
-    """Every E3 case's context pushes reference IDs that resolve inside the case itself."""
     e3 = load_e3()
     assert len(e3) >= 40
 
@@ -77,7 +73,6 @@ def test_e3_context_pushes() -> None:
             elif scope == "trigger":
                 pushed_triggers.add(cid)
 
-        # 1. Merchant references must resolve to pushed categories
         for p in pushes:
             if p["scope"] == "merchant":
                 cat_slug = p["payload"].get("category_slug")
@@ -87,7 +82,6 @@ def test_e3_context_pushes() -> None:
                         f"not in pushed categories {pushed_categories}"
                     )
 
-        # 2. Customer references must resolve to pushed merchants
         for p in pushes:
             if p["scope"] == "customer":
                 mid = p["payload"].get("merchant_id")
@@ -97,7 +91,6 @@ def test_e3_context_pushes() -> None:
                         f"not in pushed merchants {pushed_merchants}"
                     )
 
-        # 3. Trigger references must resolve to pushed merchants and customers (unless intentionally testing missing)
         for p in pushes:
             if p["scope"] == "trigger":
                 mid = p["payload"].get("merchant_id")
@@ -114,11 +107,9 @@ def test_e3_context_pushes() -> None:
                         f"not in pushed customers {pushed_customers}"
                     )
 
-        # 4. Available triggers in tick must resolve to pushed triggers (unless intentionally testing missing)
         tick_triggers = case.get("tick", {}).get("available_triggers", [])
         if rule != "4":
             for tid in tick_triggers:
-                # Rule 5 is testing unpushed merchant; the trigger might or might not be pushed
                 if rule != "5":
                     assert tid in pushed_triggers, (
                         f"Case {case['case_id']}: Tick trigger '{tid}' was not pushed in this case"

@@ -1,22 +1,4 @@
 #!/usr/bin/env python3
-"""
-judge_doctor.py — find out whether your judge LLM actually works, and which model to pin.
-
-Gemini free tier returns 503 (model overloaded) intermittently, and the shipped
-judge_simulator.py has NO retry logic — one 503 and the whole run dies or falls back.
-
-This script answers four questions in about 30 seconds:
-  1. Is the key valid?
-  2. Which models can this key actually call?
-  3. Which of them respond to a judge-shaped prompt right now, and how fast?
-  4. Does the response parse as the scorecard JSON we need?
-
-Usage:
-    export GEMINI_API_KEY=AIza...
-    python3 tools/judge_doctor.py
-    python3 tools/judge_doctor.py --provider gemini --repeat 5
-    python3 tools/judge_doctor.py --provider groq   --key-env GROQ_API_KEY
-"""
 from __future__ import annotations
 
 import argparse
@@ -28,7 +10,6 @@ import time
 import urllib.error
 import urllib.request
 
-# The shipped judge's system prompt, verbatim (trimmed here for the probe).
 PROBE_SYSTEM = """You are a STRICT judge for the magicpin AI Challenge. You score merchant engagement messages.
 Score each dimension 0-10 (5 is average, 7+ is good, 9+ is excellent).
 PENALTIES: Fabricating data not in context: -2. Exposing internal jargon to merchant: -1.
@@ -230,7 +211,6 @@ def main() -> int:
         models = [a.model]
     elif a.provider == "gemini":
         models = list_gemini(key)
-        # prefer flash/pro text models, skip embedding/image/tts noise
         models = [m for m in models if not any(x in m for x in
                   ("embedding", "imagen", "tts", "veo", "nano-banana", "aqa"))]
         models = models[: a.max_models]

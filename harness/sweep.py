@@ -1,10 +1,3 @@
-"""Golden corpus sweep: all 100 triggers x 2 `now` values -> zero hard violations.
-
-Runs derive_facts -> resolve_voice -> compose_fallback -> validate for every
-trigger in expanded/, writing harness/out/fallback_sweep.jsonl (one line per
-trigger) so a human can eyeball copy quality.
-"""
-
 from __future__ import annotations
 
 import json
@@ -111,8 +104,6 @@ def run_sweep(now: datetime, out_path: Path | None = None) -> dict:
 
 
 if __name__ == "__main__":
-    # no wall-clock reads in harness/ — the alternate `now` is a fixed far
-    # future date that proves expiry tolerance (trap T1) just as well
     fixed_now = datetime(2026, 4, 26, 10, 30, tzinfo=timezone.utc)
     alt_now = datetime(2027, 11, 15, 9, 0, tzinfo=timezone.utc).replace(tzinfo=None)
     out = ROOT / "harness" / "out" / "fallback_sweep.jsonl"

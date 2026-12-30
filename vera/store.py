@@ -1,5 +1,3 @@
-"""Versioned in-memory context store with an append-only restart journal."""
-
 from __future__ import annotations
 
 import asyncio
@@ -32,7 +30,6 @@ class PutResult:
 
 
 class ContextStore:
-    """Atomic per-context version replacement and durable journal replay."""
 
     def __init__(self, journal_path: str | Path | None = None) -> None:
         if journal_path is None:
@@ -122,7 +119,6 @@ class ContextStore:
                         if current is None or record.version > current.version:
                             self._replace_record(record)
                     except (KeyError, TypeError, ValueError, json.JSONDecodeError):
-                        # A torn/corrupt final journal line must not prevent boot.
                         continue
         except OSError:
             return

@@ -1,5 +1,3 @@
-"""Tests for vera.text.normalize — normalisation, fingerprinting, auto-reply."""
-
 from vera.text.normalize import fingerprint, is_auto_reply, normalize_text, ngrams
 
 
@@ -22,8 +20,6 @@ def test_normalize_strips_emoji_and_zero_width():
 def test_fingerprint_excludes_conversation_id():
     canned = "Thank you for contacting our clinic! Our team will respond shortly."
     assert fingerprint("m_001", canned) == fingerprint("m_001", "  thank YOU for contacting our clinic! our team will respond shortly.")
-    # same text under different conversation ids -> identical (the judge's
-    # auto-reply scenario uses conv_auto_1..4 for the same merchant)
     assert fingerprint("m_001", canned) == fingerprint("m_001", canned)
 
 

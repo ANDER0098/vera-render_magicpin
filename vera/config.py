@@ -1,5 +1,3 @@
-"""Environment-backed configuration with safe, keyless defaults."""
-
 from __future__ import annotations
 
 import os

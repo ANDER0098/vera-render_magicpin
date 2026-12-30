@@ -1,29 +1,3 @@
-"""Per-trigger-kind message frames (26 kinds + generic) for the fallback floor.
-
-Each :class:`Frame` turns a :class:`~vera.fallbacks.compose.ComposeContext`
-into body segments (why-now, consequence, pre-done work, ask, citation) in
-``en`` and ``hi_en``. Frames only use whitelisted facts — every numeral they
-emit is grounded by construction.
-
-Kind-specific judgment encoded here (from the case studies):
-- ``ipl_match_today`` honours ``payload.is_weeknight`` — a Saturday pivots to
-  delivery and advises AGAINST a match-night promo;
-- ``seasonal_perf_dip``/``perf_dip`` with ``is_expected_seasonal`` reframe
-  instead of alarm;
-- ``supply_alert``/``regulation_change`` are risk-but-bounded, cited, no emoji;
-- ``competitor_opened`` stays curious, never disparaging;
-- ``curious_ask_due`` is the ask itself + upfront reciprocity;
-- ``active_planning_intent`` delivers a complete drafted artifact;
-- ``recall_due``/``appointment_tomorrow``/``trial_followup`` use slot labels
-  verbatim with a multi-choice CTA;
-- ``chronic_refill_due`` uses full molecule names, the run-out date, senior
-  register and confirm/cancel;
-- lapse frames are no-shame; dormancy frames lead with something new;
-- ``milestone_reached`` frames the gap to the milestone;
-- ``renewal_due`` leads with delivered value, never the price;
-- placeholder payloads switch to the derived-facts strategy.
-"""
-
 from __future__ import annotations
 
 import re
@@ -59,7 +33,6 @@ class Frame:
 
 @dataclass
 class ComposeContext:
-    """Everything a frame may touch, plus fact-usage tracking for rationale."""
 
     trigger_kind: str
     category: dict | None
@@ -71,13 +44,12 @@ class ComposeContext:
     now: Any
     scope: str = "merchant"
     used: list[str] = field(default_factory=list)
-    diagnosis: Any = None      # vera.signals.diagnose.Diagnosis when wired
-    selected: Fact | None = None  # relevance.select_offer result
+    diagnosis: Any = None
+    selected: Fact | None = None
 
     def selected_offer(self) -> Fact | None:
         return self.selected
 
-    # -- accessors ----------------------------------------------------------
     def fact(self, key: str) -> Fact | None:
         for f in self.facts:
             if f.key == key or f.key.startswith(key):
@@ -110,7 +82,6 @@ class ComposeContext:
                    or (self.merchant or {}).get("category_slug") or "business")
 
     def category_label(self) -> str:
-        """Human category label ('dental'), never the raw slug ('dentists')."""
         from harness.internal_vocab import category_label
 
         return category_label(self.category_slug())
@@ -125,7 +96,6 @@ class ComposeContext:
         return str(((self.merchant or {}).get("identity") or {}).get("locality") or "")
 
     def child_name(self) -> str:
-        """For '(parent: X)' customers — the child's first name."""
         name = str(((self.customer or {}).get("identity") or {}).get("name") or "")
         if "(" in name:
             return name.split("(")[0].strip()
@@ -170,7 +140,6 @@ class ComposeContext:
         return None
 
     def top_digest(self) -> Fact | None:
-        """The headline digest fact — title facts only (never date/credit/summary)."""
         digests = self.by_kind("digest")
         reserved = ("_summary", "_date", "_trial_n", "_credits")
         for f in digests:
@@ -189,12 +158,7 @@ def _L(lang: str, en: str, hi: str) -> str:
     return en if lang == "en" else hi
 
 
-# ---------------------------------------------------------------------------
-# shared segment helpers
-# ---------------------------------------------------------------------------
-
 def _slot_bits(ctx: ComposeContext, lang: str) -> tuple[list[str], str]:
-    """Slot labels verbatim + a grounded count fact, or ([], "")."""
     for key in ("payload_available_slots", "payload_next_session_options", "payload_slots"):
         fact = ctx.fact(key)
         if fact and isinstance(fact.value, list) and fact.value:
@@ -241,10 +205,6 @@ def _cap(text: str) -> str:
     return text[0].upper() + text[1:] if text else text
 
 
-# ---------------------------------------------------------------------------
-# frame builders — (ctx, lang, variant) -> Segments
-# ---------------------------------------------------------------------------
-
 def _research_digest(ctx: ComposeContext, lang: str, variant: int) -> Segments:
     digest = ctx.top_digest()
     slug = ctx.category_label()
@@ -259,8 +219,6 @@ def _research_digest(ctx: ComposeContext, lang: str, variant: int) -> Segments:
         if summary_stat:
             ctx.used.append(summary_stat.key)
     trial_text = f" ({int(trial_fact.value):,}-patient trial)" if trial_fact else ""
-    # D5: when a digest item has both a trial size and a headline percentage,
-    # both render — the percentage is the number the gold standard leads with
     summary_text = ""
     if summary_stat and isinstance(summary_stat.value, (int, float)):
         summary_text = f" The headline number: {int(summary_stat.value)}%." \
@@ -348,7 +306,6 @@ def _cde_opportunity(ctx: ComposeContext, lang: str, variant: int) -> Segments:
             break
     credits_text = f", {int(credits.value)} credits" if credits else ""
     date_text = f" on {date_fact.phrase}" if date_fact else ""
-    # D1: the fee renders in its prescribed merchant form
     fee = ctx.fact("payload_fee")
     fee_text = ""
     if fee and str(fee.value) == "free_for_members":
@@ -457,7 +414,7 @@ def _chronic_refill_due(ctx: ComposeContext, lang: str, variant: int) -> Segment
     address = ctx.fact("payload_delivery_address_saved")
     voice = ctx.voice
     intermediary = voice.recipient in ("guardian", "parent")
-    subject = voice.third_person_subject  # e.g. "Sharma ji"
+    subject = voice.third_person_subject
     offer = ctx.selected_offer() or ctx.active_offer()
     offer_text = ""
     delivery_offer = next((f for f in ctx.by_kind("offer", min_salience=0.85)
@@ -473,7 +430,6 @@ def _chronic_refill_due(ctx: ComposeContext, lang: str, variant: int) -> Segment
                           else f" The '{title}' offer is applied." if lang == "en"
                           else f" '{title}' offer lagu hai.")
         elif "deliver" in lowered:
-            # D5: the delivery threshold is a condition — reworded, never dropped
             threshold = _price_digits(offer)
             offer_text = (f" Free home delivery on orders above Rs.{threshold}."
                           if threshold and lang == "en" else
@@ -497,9 +453,6 @@ def _chronic_refill_due(ctx: ComposeContext, lang: str, variant: int) -> Segment
                if variant == 0 else
                "Reply CONFIRM and it dispatches today; tell us if the dosage changed.")
     else:
-        # intermediaries read the thread: the customer is referred to in the
-        # third person and every ask is directed at the reader. The offer line
-        # precedes the pack sentence so no 8-gram can align with case study 10.
         whose = f"{subject} ki" if intermediary and subject else "Aapki"
         why = (f"{whose} monthly medicines — {molecule_names}"
                + (f" ({n_text.strip()} dawaiyan)" if n_text else "")
@@ -643,15 +596,11 @@ def _wedding_followup(ctx: ComposeContext, lang: str, variant: int) -> Segments:
 
 
 def _perf_dip(ctx: ComposeContext, lang: str, variant: int) -> Segments:
-    # Diagnosis first: the story reconciles the numbers (and names an expired
-    # subscription when that is the leading cause) instead of stapling facts.
     diagnosis = ctx.diagnosis
     if diagnosis is not None and diagnosis.rule_id in (
             "subscription_lapse_with_dip", "funnel_leakage", "funnel_visibility",
             "funnel_conversion", "funnel_both"):
         why = diagnosis.story if lang == "en" else diagnosis.story_hi
-        # D2: name a concrete service_at_price offer as the fix, not a vague
-        # "renewal walkthrough"
         offer = ctx.selected_offer() or ctx.active_offer()
         if offer and lang == "en":
             pre_done = f"Quick fix on the table: '{offer.phrase}' as the call-puller — say the word and I'll set it up."
@@ -702,7 +651,6 @@ def _perf_dip(ctx: ComposeContext, lang: str, variant: int) -> Segments:
 
 
 def _weakest_gap(ctx: ComposeContext) -> Fact | None:
-    """The most negative peer-gap fact, if any."""
     gaps = [f for f in ctx.facts
             if f.key.startswith("gap_") and isinstance(f.value, (int, float)) and f.value < 0]
     if not gaps:
@@ -713,9 +661,6 @@ def _weakest_gap(ctx: ComposeContext) -> Fact | None:
 
 
 def _hinglish_gap_clause(ctx: ComposeContext, gap: Fact) -> str:
-    """Production-transcript pattern: 'aapke 30 din mein 22 calls aaye —
-    peer average 28 hota hai'. Built from the metric + benchmark facts so the
-    verb agrees with the sentence instead of bolting Hindi onto English."""
     metric_key = gap.key.replace("gap_", "")
     metric = ctx.fact(metric_key)
     peer = ctx.fact(f"peer_avg_{metric_key}_30d") or ctx.fact(f"peer_avg_{metric_key}")
@@ -944,9 +889,6 @@ def _active_planning(ctx: ComposeContext, lang: str, variant: int) -> Segments:
 
         topic_text = rewrite_internal(str(topic.value).replace("_", " "))
     topic_text = re.sub(r"^(?:a|an|the)\s+", "", topic_text.strip(), flags=re.IGNORECASE)
-    # For a real planning request, show a compact sample artifact. Do not echo
-    # the merchant's conversational message or pad the reply with unrelated
-    # performance/peer numbers just to satisfy the generic numeral budget.
     payload = (ctx.trigger or {}).get("payload") or {}
     real_request = bool(not payload.get("placeholder") and payload.get("intent_topic"))
     topic_words = set(re.findall(r"[a-z]{4,}", topic_text.lower()))
@@ -992,7 +934,6 @@ def _active_planning(ctx: ComposeContext, lang: str, variant: int) -> Segments:
 def _gbp_unverified(ctx: ComposeContext, lang: str, variant: int) -> Segments:
     path = ctx.fact("payload_verification_path")
     uplift = ctx.fact("payload_estimated_uplift_pct")
-    # D1: the prescribed human form breaks the raw enum token sequence
     path_en = "a postcard or a phone call"
     path_hi = "bas ek postcard ya ek phone call"
     if lang == "en":
@@ -1081,8 +1022,6 @@ def _review_theme(ctx: ComposeContext, lang: str, variant: int) -> Segments:
             if isinstance(theme.value, (int, float)):
                 occurrences = theme
     theme_text = str(theme.value).replace("_", " ") if theme else ""
-    # a raw theme label is machine enum — if it would leak, lead with the
-    # verbatim quote instead and keep the theme out of the copy entirely
     try:
         from ..grounding.validator import _internal_vocab_hits
 
@@ -1163,13 +1102,10 @@ def _ipl(ctx: ComposeContext, lang: str, variant: int) -> Segments:
 
 
 def _category_seasonal(ctx: ComposeContext, lang: str, variant: int) -> Segments:
-    # D3: pick the largest riser and the largest faller — never dump the list
     trends_fact = ctx.fact("payload_trends")
     items: list[tuple[str, int]] = []
     if trends_fact and isinstance(trends_fact.value, list):
         for raw in trends_fact.value:
-            # values arrive humanized ('antifungal demand +45%') or raw
-            # ('antifungal_demand_+45') — parse both
             match = re.match(r"(.+?)\s+demand\s+([+-]?\d+)\s?%?$", str(raw), re.IGNORECASE) \
                 or re.match(r"(.+?)_demand_([+-]\d+)$", str(raw))
             if match:
@@ -1207,7 +1143,6 @@ def _category_seasonal(ctx: ComposeContext, lang: str, variant: int) -> Segments
 
 
 def _season_digest_citation(ctx: ComposeContext, claim_words: str) -> str:
-    """D6: a demand claim cites the digest item that covers it, when one exists."""
     words = {w for w in re.findall(r"[a-z]{4,}", claim_words.lower())}
     best: Fact | None = None
     best_score = 0
@@ -1222,10 +1157,6 @@ def _season_digest_citation(ctx: ComposeContext, claim_words: str) -> str:
     return best.citation if best else ""
 
 
-# ---------------------------------------------------------------------------
-# generic frame (unknown kinds — must never crash, never return empty)
-# ---------------------------------------------------------------------------
-
 def _generic(ctx: ComposeContext, lang: str, variant: int) -> Segments:
     ranked = sorted(ctx.facts, key=lambda f: (-f.salience, f.key))
     primary = ranked[0] if ranked else None
@@ -1237,9 +1168,6 @@ def _generic(ctx: ComposeContext, lang: str, variant: int) -> Segments:
     primary_text = primary.phrase if primary else ""
     secondary_text = secondary.phrase if secondary else ""
     kind_text = ctx.trigger_kind.replace("_", " ")
-    # name the kind only when its plain-language phrase passes both the
-    # internal vocabulary and the payload-enum net (known dataset kinds are
-    # blocked by design; unseen Phase-3 kinds may be unregistered enums)
     try:
         from ..grounding.validator import _internal_vocab_hits, _payload_net_hits
 
@@ -1261,10 +1189,6 @@ def _generic(ctx: ComposeContext, lang: str, variant: int) -> Segments:
         ask = "Chhota action plan bana dun?" if variant == 0 else "Plan bana dun?"
     return Segments(why=why, consequence=consequence, ask=ask)
 
-
-# ---------------------------------------------------------------------------
-# registry
-# ---------------------------------------------------------------------------
 
 def _f(kind: str, cta: str, emoji_ok: bool, citation_required: bool,
        builder: Callable) -> Frame:

@@ -1,5 +1,3 @@
-"""Tests for vera.grounding — numeral whitelist, validator codes, repair."""
-
 import pytest
 
 from vera.grounding.validator import grounding_map, has_hard, repair, validate
@@ -15,7 +13,7 @@ from vera.text.normalize import ngrams
 from vera.voice import resolve_voice, Voice
 from conftest import load
 
-NOW_HOLDER = None  # set via conftest fixture injection below
+NOW_HOLDER = None
 
 
 def _voice(categories):
@@ -49,10 +47,6 @@ def _now():
     return FIXED_NOW
 
 
-# ---------------------------------------------------------------------------
-# whitelist / numeral extraction
-# ---------------------------------------------------------------------------
-
 def test_extract_numerals_catches_all_spec_shapes():
     body = ("2410 views, 2,410 sessions, 2.1% CTR, -30% gap, +62% YoY, Rs.299, "
             "₹1499, 1.3km, 2026-11-05, 5 Nov, Wed 5 Nov, 28 April, 6pm, 19:30, "
@@ -82,10 +76,10 @@ def test_numeral_variants_interconvert_percent_and_ratio():
 def test_build_whitelist_covers_fact_values_and_phrases(categories, rich_dentist):
     facts, voice = _meera_setup(categories, rich_dentist, None)
     whitelist = build_whitelist(facts, voice)
-    assert "299" in whitelist      # offer price
-    assert "2100" in whitelist     # trial_n
-    assert "30" in whitelist       # -30% gap
-    assert "2.1" in whitelist      # ctr 0.021 as percent
+    assert "299" in whitelist
+    assert "2100" in whitelist
+    assert "30" in whitelist
+    assert "2.1" in whitelist
 
 
 def test_allowed_constant_requires_time_noun_context():
@@ -93,10 +87,6 @@ def test_allowed_constant_requires_time_noun_context():
     assert is_allowed_constant("Give me 10 min and it's live.", "10") is True
     assert is_allowed_constant("I have 10 pending files.", "10") is False
 
-
-# ---------------------------------------------------------------------------
-# hard codes
-# ---------------------------------------------------------------------------
 
 def test_ungrounded_numeral_is_hard(categories, rich_dentist):
     facts, voice = _meera_setup(categories, rich_dentist, None)
@@ -184,7 +174,6 @@ def test_multi_choice_slot_reply_numbers_allowed(categories, rich_dentist, priya
 
 def test_plagiarism_eight_gram_of_case_study_is_hard(categories, rich_dentist, case_ngrams):
     facts, voice = _meera_setup(categories, rich_dentist, case_ngrams)
-    # 8+ word span lifted from case study 1
     body = ("Dr. Meera, one item relevant to your high-risk adult patients — "
             "worth a look. Want me to send it?")
     violations = validate(body, "binary_yes_no", "vera", facts=facts, voice=voice,
@@ -257,10 +246,6 @@ def test_repeat_body_is_hard(categories, rich_dentist):
                           merchant=rich_dentist, prior_bodies=[body.upper()])
     assert any(v.code == "repeat_body" for v in violations)
 
-
-# ---------------------------------------------------------------------------
-# soft codes
-# ---------------------------------------------------------------------------
 
 def test_body_too_long_soft(categories, rich_dentist):
     facts, voice = _meera_setup(categories, rich_dentist, None)
@@ -336,10 +321,6 @@ def test_no_source_citation_soft(categories, rich_dentist):
     assert not any(v.code == "no_source_citation" for v in violations_cited)
 
 
-# ---------------------------------------------------------------------------
-# repair
-# ---------------------------------------------------------------------------
-
 def test_repair_is_idempotent_and_never_adds_numerals(categories, rich_dentist):
     facts, voice = _meera_setup(categories, rich_dentist, None)
     body = ("Dr. Meera, your 2,410 views beat the 1,820 metro average (+32%). "
@@ -353,7 +334,6 @@ def test_repair_is_idempotent_and_never_adds_numerals(categories, rich_dentist):
     assert not has_hard(recheck)
     second_pass = repair(fixed, recheck, facts, voice)
     assert second_pass == fixed
-    # no new numerals introduced
     from vera.grounding.whitelist import extract_numerals as en
     original_numerals = {t for t in en(body)}
     fixed_numerals = {t for t in en(fixed)}

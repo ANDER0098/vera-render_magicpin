@@ -1,13 +1,3 @@
-"""Deterministic fallback composer: frame x voice x facts -> message.
-
-Pipeline (second pass): ``attach_conditionals`` enriches the fact list, the
-diagnosis picks the ONE driving signal, ``select_offer`` picks the ONE offer,
-frames render from those, and a numeral budget guarantees >= 3 grounded
-Tier-1 numerals per body. The returned :class:`FallbackMessage` ALWAYS passes
-validation with zero hard violations on the corpus. No LLM, no network, no
-randomness, no wall clock.
-"""
-
 from __future__ import annotations
 
 import hashlib
@@ -58,8 +48,6 @@ class FallbackMessage:
 
 
 def _variant_seed(trigger: dict | None, trigger_kind: str) -> int:
-    """Deterministic 2-way variant selector (distinguishes duplicate triggers
-    of the same kind for the same merchant without randomness)."""
     seed_source = str((trigger or {}).get("id") or (trigger or {}).get("suppression_key")
                       or trigger_kind or "x")
     digest = hashlib.sha256(seed_source.encode("utf-8")).hexdigest()[:8]
@@ -109,8 +97,6 @@ def _assemble(ctx: ComposeContext, frame: Frame, segments: Segments,
     else:
         attr = _attribution(ctx)
         if voice.recipient in ("guardian",) and voice.salutation in ("Namaste", "Hello"):
-            # intermediary thread with no named reader: greet generically and
-            # refer to the customer in the third person
             head = f"{voice.salutation}{emoji_text} — {attr} yahan. {segments.why}" \
                 if voice.lang != "en" else \
                 f"{voice.salutation}{emoji_text} — {attr} here. {segments.why}"
@@ -129,7 +115,6 @@ def _assemble(ctx: ComposeContext, frame: Frame, segments: Segments,
     if segments.citation:
         text = f"{text} — {segments.citation}"
     text = re.sub(r"\s{2,}", " ", text).strip()
-    # currency glyph never leaves this layer
     text = text.replace("₹ ", "Rs.").replace("₹", "Rs.")
     text = re.sub(r"Rs\.\s+", "Rs.", text)
     return text
@@ -146,9 +131,6 @@ def _tier1_count(ctx: ComposeContext, text: str, cta: str,
 
 
 def _is_grounded_active_plan(ctx: ComposeContext) -> bool:
-    """A real planning reply can be specific through a concrete artifact and
-    one listed offer price; unrelated statistics must not be added to hit a
-    generic three-number target."""
     trigger = ctx.trigger or {}
     payload = trigger.get("payload") or {}
     return bool(trigger.get("kind") == "active_planning_intent"
@@ -157,9 +139,6 @@ def _is_grounded_active_plan(ctx: ComposeContext) -> bool:
 
 
 def _evidence_clauses(ctx: ComposeContext) -> list[str]:
-    """Numeral-bearing clauses in the spec's fill order: diagnosis primary and
-    supporting -> offer price -> peer pair -> digest number/date -> trend ->
-    cohort count -> tenure -> deadline."""
     lang = ctx.voice.lang
     clauses: list[str] = []
 
@@ -168,8 +147,6 @@ def _evidence_clauses(ctx: ComposeContext) -> list[str]:
         for fact in (diagnosis.primary, *diagnosis.supporting):
             if fact is None:
                 continue
-            # D6: a trend-kind diagnosis fact makes a demand claim — carry its
-            # source inline or skip it (an uncited trend claim is a penalty)
             if fact.kind == "trend":
                 query_text = str(fact.value.get("query") if isinstance(fact.value, dict)
                                  else fact.phrase)
@@ -186,8 +163,6 @@ def _evidence_clauses(ctx: ComposeContext) -> list[str]:
     if offer:
         price = _extract_price(offer)
         if price:
-            # deliberately no 'offer' word near the price — promotional framing
-            # would trip the consent check for non-promotional intents
             clauses.append(f"Also live on the listing: '{offer.phrase}'." if lang == "en"
                            else f"Yeh bhi listing par live hai: '{offer.phrase}'.")
 
@@ -221,8 +196,6 @@ def _evidence_clauses(ctx: ComposeContext) -> list[str]:
     trend = next((f for f in sorted((x for x in ctx.facts if x.kind == "trend"),
                                     key=lambda f: (-f.salience, f.key))), None)
     if trend:
-        # D6: a trend claim renders only when the digest covers it, and then
-        # carries its source inline — an uncited trend claim is a soft penalty
         query_text = str(trend.value.get("query") if isinstance(trend.value, dict) else trend.phrase)
         source = _trend_source(ctx, query_text)
         if source:
@@ -256,7 +229,6 @@ def _extract_price(offer: Fact) -> str:
 
 
 def _trend_source(ctx: ComposeContext, query_text: str) -> str:
-    """The digest source covering this trend, when one exists (D6)."""
     words = {w for w in re.findall(r"[a-z]{4,}", str(query_text).lower())}
     best = ""
     best_score = 0
@@ -272,8 +244,6 @@ def _trend_source(ctx: ComposeContext, query_text: str) -> str:
 
 def _ensure_numeral_budget(ctx: ComposeContext, segments: Segments,
                            cta: str) -> tuple[Segments, bool]:
-    """Fill the numeral budget (>= 3 grounded Tier-1 numerals) by appending
-    evidence clauses BEFORE the ask, in the spec's fill order."""
     whitelist = build_whitelist(ctx.facts, ctx.voice)
     probe_head = f"{segments.why} {segments.consequence} {segments.pre_done}"
     budget = _tier1_count(ctx, probe_head, cta, whitelist)
@@ -287,9 +257,9 @@ def _ensure_numeral_budget(ctx: ComposeContext, segments: Segments,
             break
         clause_tokens = extract_numerals(clause)
         if not clause_tokens:
-            continue  # a numeral-less clause cannot fill a numeral budget
+            continue
         if all(t in existing for t in clause_tokens):
-            continue  # clause adds no new numeral
+            continue
         evidence.append(clause)
         existing.update(clause_tokens)
         budget = _tier1_count(ctx, probe_head + " " + " ".join(evidence), cta, whitelist)
@@ -332,12 +302,6 @@ def compose_fallback(trigger_kind: str, *, category: dict | None,
                      customer: dict | None, facts: list[Fact],
                      voice: Voice, now: datetime,
                      prior_bodies: Iterable[str] = ()) -> FallbackMessage:
-    """Compose the deterministic floor message for one trigger.
-
-    Never crashes, never returns an empty body, and the returned message
-    passes :func:`validate` with zero hard violations whenever the fact list
-    can support the numeral budget (always true on the expanded corpus).
-    """
     facts = attach_conditionals(list(facts), category=category, merchant=merchant,
                                 trigger=trigger, customer=customer, now=now)
     frame = FRAMES.get(trigger_kind) or GENERIC_FRAME
@@ -403,8 +367,6 @@ def compose_fallback(trigger_kind: str, *, category: dict | None,
                 break
 
     if best is None:
-        # last resort: minimal grounded form with the numeral budget applied
-        # through the generic frame path
         segments = GENERIC_FRAME.build(ctx, voice.lang, variant)
         segments, _ = _ensure_numeral_budget(ctx, segments, "binary_yes_no")
         body = _assemble(ctx, GENERIC_FRAME, segments)
@@ -442,8 +404,6 @@ def compose_fallback(trigger_kind: str, *, category: dict | None,
 
 
 def _template_params(ctx: ComposeContext, body: str, cta: str) -> list[str]:
-    """3-6 short strings extracted from the composed body (schema shape of
-    api-call-examples.md Example 2.2): salutation, hook, proof, offer, ask."""
     sentences = [s.strip() for s in re.split(r"(?<=[.!?])\s+", body) if s.strip()]
     params: list[str] = []
     head = sentences[0] if sentences else ""

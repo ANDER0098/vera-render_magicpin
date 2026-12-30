@@ -1,5 +1,3 @@
-"""FastAPI HTTP surface for the Magicpin Vera challenge."""
-
 from __future__ import annotations
 
 import asyncio
@@ -43,7 +41,6 @@ app = FastAPI(title="Magicpin Vera", docs_url=None, redoc_url=None)
 
 
 def _clock_now() -> datetime:
-    """The one wall-clock boundary; core modules receive this value explicitly."""
     return datetime.now(timezone.utc)
 
 
@@ -76,7 +73,6 @@ def _tick_now(raw: Any) -> datetime:
 
 @app.get("/v1/healthz")
 async def healthz() -> JSONResponse:
-    # No disk or network calls in the liveness handler.
     try:
         counts = store.counts()
         payload = {"status": "ok", "uptime_seconds": max(0, int(time.monotonic() - _started_at)),

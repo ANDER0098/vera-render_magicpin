@@ -1,10 +1,3 @@
-"""Local Judge scoring instrument for the magicpin AI Challenge.
-
-Faithfully reproduces the shipped judge's LLMScorer context, system prompt,
-and scoring contract, with dual strict/enriched context evaluation, fail-loud
-exception handling, SQLite caching, and token-bucket rate limiting.
-"""
-
 from __future__ import annotations
 
 import argparse
@@ -25,11 +18,6 @@ from harness.providers import FakeProvider, LLMProvider, get_provider
 
 logger = logging.getLogger("harness.local_judge")
 
-# =============================================================================
-# GROUND TRUTH SCORING SYSTEM PROMPT
-# Shipped verbatim from judge_simulator.py LLMScorer.SYSTEM.
-# MUST REMAIN BYTE-IDENTICAL TO THE SHIPPED FILE.
-# =============================================================================
 SYSTEM_PROMPT = """You are a STRICT judge for the magicpin AI Challenge. You score merchant engagement messages.
 
 SCORING DIMENSIONS (0-10 each, be strict - 5 is average, 7+ is good, 9+ is excellent):
@@ -83,10 +71,6 @@ RESPOND ONLY WITH THIS EXACT JSON FORMAT:
 
 
 class JudgeError(Exception):
-    """Raised when an LLM judge call fails or produces invalid score output.
-
-    Never substitute a heuristic fallback score. Fail loudly.
-    """
     def __init__(self, provider: str, model: str, cause: str):
         super().__init__(f"Judge failed for provider='{provider}' model='{model}': {cause}")
         self.provider = provider
@@ -96,7 +80,6 @@ class JudgeError(Exception):
 
 @dataclass
 class ScoreResult:
-    """Output contract matching shipped LLMScorer scorecard."""
     specificity: int = 0
     specificity_reason: str = ""
     category_fit: int = 0
@@ -135,12 +118,7 @@ class ScoreResult:
         return self.to_dict().get(key, default)
 
 
-# =============================================================================
-# CONTEXT BUILDERS
-# =============================================================================
-
 def _to_dict(obj: Any) -> Dict[str, Any]:
-    """Helper to convert objects or dicts into plain dictionaries."""
     if obj is None:
         return {}
     if isinstance(obj, dict):
@@ -153,14 +131,6 @@ def _to_dict(obj: Any) -> Dict[str, Any]:
 
 
 def build_strict_context(category: Any, merchant: Any, trigger: Any, customer: Any = None) -> str:
-    """Reproduces the shipped LLMScorer.score() prompt EXACTLY:
-
-    category slug, voice.tone, voice.vocab_taboo[:5],
-    merchant identity.name / owner_first_name / locality / languages,
-    performance views/calls/ctr, signals, active offer titles only,
-    trigger kind + full payload JSON + urgency, and
-    customer identity only (or "None (merchant-facing)"). Nothing else.
-    """
     cat = _to_dict(category)
     m = _to_dict(merchant)
     trg = _to_dict(trigger)
@@ -215,20 +185,11 @@ Customer: {c_identity}"""
 
 
 def build_enriched_context(category: Any, merchant: Any, trigger: Any, customer: Any = None) -> str:
-    """The strict block PLUS:
-
-    category peer_stats, digest (full items with source), offer_catalog,
-    seasonal_beats, trend_signals, patient_content_library;
-    merchant subscription, customer_aggregate, review_themes, conversation_history,
-    performance.delta_7d, directions, leads, established_year, city, verified;
-    and the full CustomerContext (relationship, state, preferences, consent).
-    """
     strict_block = build_strict_context(category, merchant, trigger, customer)
     cat = _to_dict(category)
     m = _to_dict(merchant)
     cust = _to_dict(customer) if customer else None
 
-    # Category enriched fields
     peer_stats = json.dumps(cat.get("peer_stats", {}))
     digest = json.dumps(cat.get("digest", []))
     offer_catalog = json.dumps(cat.get("offer_catalog", []))
@@ -236,7 +197,6 @@ def build_enriched_context(category: Any, merchant: Any, trigger: Any, customer:
     trend_signals = json.dumps(cat.get("trend_signals", []))
     patient_content_library = json.dumps(cat.get("patient_content_library", []))
 
-    # Merchant enriched fields
     m_id = m.get("identity", {})
     established_year = m_id.get("established_year", "?")
     city = m_id.get("city", "?")
@@ -252,7 +212,6 @@ def build_enriched_context(category: Any, merchant: Any, trigger: Any, customer:
     review_themes = json.dumps(m.get("review_themes", []))
     conversation_history = json.dumps(m.get("conversation_history", []))
 
-    # Customer full context
     if cust:
         full_cust_dict = {
             "identity": cust.get("identity", {}),
@@ -290,23 +249,17 @@ Full Customer Context: {customer_full}"""
     return strict_block + enriched_block
 
 
-# =============================================================================
-# RATE LIMITER & CACHE
-# =============================================================================
-
 class TokenBucketRateLimiter:
-    """Token-bucket rate limiter with configurable RPM."""
 
     def __init__(self, rpm: float = 8.0):
         self.rpm = float(rpm)
-        self.rate = self.rpm / 60.0  # tokens per second
+        self.rate = self.rpm / 60.0
         self.capacity = 1.0
         self.tokens = self.capacity
         self.last_check = time.monotonic()
         self._lock = threading.Lock()
 
     def acquire(self) -> None:
-        """Block until 1 token is available."""
         with self._lock:
             while True:
                 now = time.monotonic()
@@ -322,7 +275,6 @@ class TokenBucketRateLimiter:
 
 
 class JudgeCache:
-    """On-disk SQLite response cache for scorecards."""
 
     def __init__(self, cache_dir: Optional[Path] = None):
         if cache_dir is None:
@@ -401,21 +353,15 @@ class JudgeCache:
         return (self.hits / total) if total > 0 else 0.0
 
 
-# Module-level default cache and rate limiter
 _DEFAULT_CACHE = JudgeCache()
 _DEFAULT_LIMITER = TokenBucketRateLimiter(rpm=8.0)
 
-
-# =============================================================================
-# SCORING ENGINE
-# =============================================================================
 
 def parse_score_response(
     response: str,
     provider_name: str,
     model_name: str,
 ) -> ScoreResult:
-    """Parse JSON response from LLM judge and enforce 0-10 int clamping and failure modes."""
     match = re.search(r"\{[\s\S]*\}", response)
     if not match:
         raise JudgeError(
@@ -452,7 +398,6 @@ def parse_score_response(
         category_fit = min(10, max(0, int(data.get("category_fit", 0))))
         merchant_fit = min(10, max(0, int(data.get("merchant_fit", 0))))
 
-        # Fallback to trigger_relevance if decision_quality is omitted
         dq_val = data.get("decision_quality", data.get("trigger_relevance", 0))
         decision_quality = min(10, max(0, int(dq_val)))
 
@@ -465,7 +410,6 @@ def parse_score_response(
             cause=f"Invalid score integer value in response: {e}",
         ) from e
 
-    # Fail loudly on all-zero dimensions
     if (
         specificity == 0
         and category_fit == 0
@@ -513,7 +457,6 @@ def score(
     cache: Optional[JudgeCache] = None,
     limiter: Optional[TokenBucketRateLimiter] = None,
 ) -> ScoreResult:
-    """Score a single bot action under either strict or enriched context."""
     if judge is None:
         judge_instance = get_provider()
     elif isinstance(judge, str):
@@ -532,7 +475,6 @@ def score(
     else:
         context_str = build_strict_context(category, merchant, trigger, customer)
 
-    # Cache lookup
     active_cache = cache or _DEFAULT_CACHE
     context_json = json.dumps({
         "category": _to_dict(category).get("slug"),
@@ -556,7 +498,6 @@ def score(
     if cached_res is not None:
         return cached_res
 
-    # Assemble prompt
     prompt = f"""SCORE THIS MESSAGE:
 
 {context_str}
@@ -568,11 +509,9 @@ Send As: {send_as}
 
 Score each dimension 0-10 with clear reasoning. Be STRICT."""
 
-    # Rate limiting
     active_limiter = limiter or _DEFAULT_LIMITER
     active_limiter.acquire()
 
-    # Call LLM
     try:
         response_text = judge_instance.complete(prompt, system=SYSTEM_PROMPT)
     except Exception as e:
@@ -588,17 +527,11 @@ Score each dimension 0-10 with clear reasoning. Be STRICT."""
         model_name=judge_instance.model,
     )
 
-    # Store in cache
     active_cache.put(cache_key, result)
     return result
 
 
-# =============================================================================
-# CLI & DRY-RUN
-# =============================================================================
-
 def _find_json_file(directory: Path, identifier: str) -> Optional[Path]:
-    """Find JSON file matching identifier by exact stem or prefix."""
     if not directory.exists():
         return None
     exact = directory / f"{identifier}.json"
@@ -610,18 +543,15 @@ def _find_json_file(directory: Path, identifier: str) -> Optional[Path]:
 
 
 def run_dry_run(merchant_id: str, trigger_id: str, customer_id: Optional[str] = None) -> Tuple[str, str]:
-    """Builds and returns both strict and enriched context blocks without network calls."""
     root_dir = Path(__file__).parent.parent
     expanded_dir = root_dir / "expanded"
 
-    # 1. Load Merchant
     m_file = _find_json_file(expanded_dir / "merchants", merchant_id)
     if not m_file:
         raise FileNotFoundError(f"Merchant '{merchant_id}' not found in expanded/merchants/")
     with open(m_file, "r", encoding="utf-8") as f:
         merchant = json.load(f)
 
-    # 2. Load Category
     cat_slug = merchant.get("category_slug", "dentists")
     cat_file = _find_json_file(expanded_dir / "categories", cat_slug)
     if not cat_file:
@@ -629,14 +559,12 @@ def run_dry_run(merchant_id: str, trigger_id: str, customer_id: Optional[str] = 
     with open(cat_file, "r", encoding="utf-8") as f:
         category = json.load(f)
 
-    # 3. Load Trigger
     trg_file = _find_json_file(expanded_dir / "triggers", trigger_id)
     if not trg_file:
         raise FileNotFoundError(f"Trigger '{trigger_id}' not found in expanded/triggers/")
     with open(trg_file, "r", encoding="utf-8") as f:
         trigger = json.load(f)
 
-    # 4. Load Customer (if specified or referenced)
     customer = None
     if customer_id:
         c_file = _find_json_file(expanded_dir / "customers", customer_id)

@@ -1,5 +1,3 @@
-"""Provider selection, failover, retries, deadline bounds and circuit breakers."""
-
 from __future__ import annotations
 
 import logging
@@ -64,7 +62,6 @@ class LLMAdapter:
                     circuit.opened_at = 0.0
                     return value
                 except Exception as exc:
-                    # One retry only for a connection error; never retry HTTP status errors.
                     retryable = isinstance(exc, httpx.ConnectError)
                     if retryable and attempt == 0:
                         continue
@@ -109,8 +106,6 @@ def build_adapter(settings: Settings | None = None,
         return LLMAdapter([NoopProvider()], cache, timeout=settings.llm_timeout)
     fallback_names = [p.strip() for p in settings.fallback_provider.split(",") if p.strip()]
     if not settings.api_key:
-        # Local OpenAI-compatible servers do not need credentials. Ignore remote
-        # entries in a mixed failover chain when there is no API key configured.
         local_primary = [name for name in provider_names if name.lower() in local_names]
         local_fallback = [name for name in fallback_names if name.lower() in local_names]
         provider_names = local_primary or local_fallback
@@ -120,6 +115,5 @@ def build_adapter(settings: Settings | None = None,
     chain: list[Composer] = [_provider(name, settings) for name in provider_names]
     if fallback_names:
         chain.extend(_provider(name, settings, settings.fallback_model) for name in fallback_names)
-    # Remove noop fallback entries when a real provider chain is present.
     chain = [item for item in chain if not isinstance(item, NoopProvider)] or [NoopProvider()]
     return LLMAdapter(chain, cache, timeout=settings.llm_timeout)

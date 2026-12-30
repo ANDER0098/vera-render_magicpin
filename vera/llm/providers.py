@@ -1,5 +1,3 @@
-"""Minimal httpx implementations for common chat-completion APIs."""
-
 from __future__ import annotations
 
 from typing import Protocol
@@ -38,7 +36,6 @@ class _HTTPProvider:
             response = httpx.post(self.endpoint + path, headers=headers, json=payload,
                                   timeout=max(0.05, timeout))
             if response.status_code >= 400:
-                # Do not include response text or headers; they can echo credentials.
                 raise ProviderUnavailable(f"{self.name} returned HTTP {response.status_code}")
             return response.json()
         except ProviderUnavailable:
@@ -46,8 +43,6 @@ class _HTTPProvider:
         except httpx.TimeoutException as exc:
             raise ProviderUnavailable(f"{self.name} timed out") from exc
         except httpx.ConnectError:
-            # Preserve this typed failure so the adapter can perform its one
-            # permitted connection-only retry.
             raise
         except httpx.HTTPError as exc:
             raise ProviderUnavailable(f"{self.name} connection failed") from exc

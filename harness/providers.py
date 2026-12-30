@@ -1,10 +1,3 @@
-"""LLM Provider abstraction for the local judge harness.
-
-Supports OpenRouter, OpenAI, Anthropic, Gemini, Groq, DeepSeek, and
-OpenAI-compatible endpoints via httpx.
-Env-driven configuration with strict error handling on missing credentials.
-"""
-
 from __future__ import annotations
 
 import json
@@ -26,14 +19,12 @@ DEFAULT_TIMEOUT = 45.0
 
 
 class RateLimitError(Exception):
-    """Raised when an HTTP 429 rate limit is encountered."""
     def __init__(self, message: str, retry_after: Optional[float] = None):
         super().__init__(message)
         self.retry_after = retry_after
 
 
 class LLMProvider(ABC):
-    """Abstract base class for all judge LLM providers."""
 
     def __init__(
         self,
@@ -51,13 +42,11 @@ class LLMProvider(ABC):
     @property
     @abstractmethod
     def provider_name(self) -> str:
-        """Name of the provider service."""
         pass
 
     @property
     @abstractmethod
     def default_base_url(self) -> str:
-        """Default base URL for this provider."""
         pass
 
     def name(self) -> str:
@@ -65,11 +54,9 @@ class LLMProvider(ABC):
 
     @abstractmethod
     def _execute(self, prompt: str, system: Optional[str] = None) -> str:
-        """Execute request to provider."""
         pass
 
     def complete(self, prompt: str, system: Optional[str] = None) -> str:
-        """Complete prompt with rate limit retry & backoff."""
         self.call_count += 1
         max_retries = 5
         base_delay = 1.0
@@ -112,7 +99,6 @@ class LLMProvider(ABC):
 
 
 def _parse_retry_after(headers: httpx.Headers) -> Optional[float]:
-    """Parse retry-after or ratelimit reset headers."""
     for h in ("retry-after", "x-ratelimit-reset-requests", "x-ratelimit-reset-tokens", "x-ratelimit-reset"):
         val = headers.get(h)
         if val:
@@ -229,9 +215,6 @@ class GeminiProvider(LLMProvider):
         if system:
             payload["systemInstruction"] = {"parts": [{"text": system}]}
 
-        # Keep credentials out of the request URL: httpx logs request URLs at
-        # INFO level, which would otherwise expose the API key in console logs.
-        # Google documents x-goog-api-key as the REST authentication header.
         url = f"{self.base_url}/models/{self.model}:generateContent"
         headers = {
             "Content-Type": "application/json",
@@ -308,7 +291,6 @@ class DeepSeekProvider(LLMProvider):
 
 
 class FakeProvider(LLMProvider):
-    """Mock provider for unit tests without network or keys."""
     provider_name = "fake"
     default_base_url = "http://fake"
 
@@ -356,7 +338,6 @@ DEFAULT_MODELS = {
 
 
 def resolve_api_key(provider_name: str) -> str:
-    """Find API key for provider or raise descriptive error."""
     provider_norm = provider_name.lower()
     keys_to_check = ENV_KEY_MAP.get(provider_norm, ["JUDGE_API_KEY"])
     for k in keys_to_check:
@@ -371,13 +352,6 @@ def resolve_api_key(provider_name: str) -> str:
 
 
 def get_provider(spec: Optional[str] = None, base_url_override: Optional[str] = None) -> LLMProvider:
-    """Create provider from string spec or environment variables.
-
-    Spec formats:
-      - 'gemini:gemini-3.8-flash'
-      - 'openrouter:anthropic/claude-sonnet-4.6'
-      - 'openai'
-    """
     base_url = base_url_override or os.environ.get("JUDGE_BASE_URL")
 
     if not spec:
@@ -392,7 +366,6 @@ def get_provider(spec: Optional[str] = None, base_url_override: Optional[str] = 
 
     if provider_name not in PROVIDER_CLASSES:
         if base_url:
-            # Fallback to OpenAI-compatible provider
             api_key = os.environ.get("JUDGE_API_KEY", "placeholder")
             return OpenAIProvider(api_key=api_key, model=model_name, base_url=base_url)
         raise ValueError(
@@ -408,7 +381,6 @@ def get_provider(spec: Optional[str] = None, base_url_override: Optional[str] = 
 
 
 def get_providers_from_env() -> List[LLMProvider]:
-    """Parse JUDGE_MODEL_LIST or single JUDGE_PROVIDER into a list of providers."""
     model_list_env = os.environ.get("JUDGE_MODEL_LIST")
     if model_list_env:
         specs = [s.strip() for s in model_list_env.split(",") if s.strip()]

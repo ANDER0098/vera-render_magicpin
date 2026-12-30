@@ -1,11 +1,3 @@
-"""Multi-judge evaluation runner for Magicpin Vera challenge.
-
-Runs evaluation sets (E1, E2, E3, E4) against the bot, either in-process or via HTTP.
-Supports multi-judge scoring under strict and enriched context variants,
-records min/mean/spread metrics, prints worst-first dimension tables and quota reports,
-and provides a --no-llm CI gate mode.
-"""
-
 from __future__ import annotations
 
 import argparse
@@ -22,7 +14,6 @@ from typing import Any, Dict, List, Optional, Set, Tuple
 
 import httpx
 
-# Defensive import of bot application
 _APP_IMPORT_ERROR: Optional[str] = None
 try:
     from app import app as fast_app
@@ -36,7 +27,6 @@ except Exception as app_error:
             f"bot import: {type(bot_error).__name__}: {bot_error}"
         )
 
-# Defensive import of Agent A's local_judge
 try:
     from harness import local_judge
 except ImportError:
@@ -82,7 +72,6 @@ class QuotaTracker:
 
 
 class BotClient:
-    """Client for in-process ASGI or external HTTP communication."""
 
     def __init__(self, base_url: Optional[str] = None):
         self.base_url = base_url
@@ -190,7 +179,6 @@ class BotClient:
 
 
 def assert_action_contract(action: Dict[str, Any], seen_conversation_bodies: Dict[str, Set[str]]) -> None:
-    """Validate the 11 required action fields and contract invariants."""
     missing = [f for f in REQUIRED_ACTION_FIELDS if f not in action]
     assert not missing, f"Action missing required fields: {missing}. Keys present: {list(action.keys())}"
 
@@ -211,11 +199,9 @@ def assert_action_contract(action: Dict[str, Any], seen_conversation_bodies: Dic
     assert action["send_as"] in {"vera", "merchant_on_behalf"}, f"Invalid send_as: {action['send_as']}"
     assert isinstance(action["template_params"], list), f"template_params must be list, got {type(action['template_params'])}"
 
-    # Check for URLs in body
     body = action["body"]
     assert not URL_REGEX.search(body), f"URL forbidden in message body: {body!r}"
 
-    # Check for duplicate bodies within conversation
     conv_id = action["conversation_id"]
     norm_body = body.strip().lower()
     if conv_id not in seen_conversation_bodies:
@@ -227,7 +213,6 @@ def assert_action_contract(action: Dict[str, Any], seen_conversation_bodies: Dic
 def compute_metrics(
     scores_by_judge: Dict[str, Dict[str, Any]]
 ) -> Dict[str, Any]:
-    """Compute min, mean, spread across judges overall and per dimension."""
     if not scores_by_judge:
         return {"min": 0, "mean": 0.0, "spread": 0, "dims": {}}
 
@@ -261,7 +246,6 @@ def compute_metrics(
 
 
 class Runner:
-    """Executes evaluation sets and orchestrates multi-judge scoring."""
 
     def __init__(
         self,
@@ -277,12 +261,10 @@ class Runner:
         self.quota = QuotaTracker()
         self.seen_conversation_bodies: Dict[str, Set[str]] = {}
 
-        # Root paths
         self.root = Path(__file__).resolve().parent.parent
         self.eval_sets_dir = self.root / "harness" / "eval_sets"
         self.expanded_dir = self.root / "expanded"
 
-        # Cached datasets
         self.categories: Dict[str, Dict[str, Any]] = {}
         self.merchants: Dict[str, Dict[str, Any]] = {}
         self.customers: Dict[str, Dict[str, Any]] = {}
@@ -332,7 +314,6 @@ class Runner:
         status, _, _ = await client.metadata()
         assert status == 200, f"/v1/metadata returned HTTP {status}"
 
-        # Warmup push all categories
         for slug, cat in sorted(self.categories.items()):
             st, data, _ = await client.push_context("category", slug, 1, cat)
             assert st in (200, 409), f"Push category {slug} failed with status {st}"
@@ -345,7 +326,6 @@ class Runner:
         trigger: Dict[str, Any],
         customer: Optional[Dict[str, Any]],
     ) -> Tuple[Dict[str, Any], Dict[str, Any], List[str], List[str]]:
-        """Score an action with all judges under strict and enriched contexts."""
         strict_scores: Dict[str, Any] = {}
         enriched_scores: Dict[str, Any] = {}
         penalties: List[str] = []
@@ -356,7 +336,6 @@ class Runner:
 
         for j in self.judges:
             self.quota.record_call()
-            # Strict
             try:
                 s_res = local_judge.score(
                     action, category, merchant, trigger, customer,
@@ -370,7 +349,6 @@ class Runner:
             except Exception as e:
                 logger.warning(f"Judge {j} strict scoring failed: {e}")
 
-            # Enriched
             try:
                 e_res = local_judge.score(
                     action, category, merchant, trigger, customer,
@@ -398,10 +376,6 @@ class Runner:
             c = self.customers.get(cid) if cid else None
             t = self.triggers.get(tid, {})
 
-            # E1 entries are independent canonical pairs. Reset conversation
-            # cooldown, opt-out and suppression state before each pair so an
-            # earlier pair for the same merchant cannot make a later case look
-            # like a failed composition.
             try:
                 await client._client.post("/v1/teardown")
             except Exception:
@@ -410,7 +384,6 @@ class Runner:
             assert st in (200, 409)
             seen_bodies: Dict[str, Set[str]] = {}
 
-            # Ensure merchant, customer, trigger pushed
             st, _, _ = await client.push_context("merchant", mid, 1, m)
             assert st in (200, 409)
             if c:
@@ -428,7 +401,6 @@ class Runner:
             actions = tick_data.get("actions", [])
             assert len(actions) <= 20, f"Tick returned {len(actions)} actions; max 20 allowed"
 
-            # Assert one action per merchant
             merchant_counts: Dict[str, int] = {}
             for a in actions:
                 m_id = a.get("merchant_id", "")
@@ -436,7 +408,6 @@ class Runner:
                 assert merchant_counts[m_id] <= 1, f"Multiple actions emitted for merchant {m_id} in single tick"
                 assert_action_contract(a, seen_bodies)
 
-            # Record rows for each action
             if not actions:
                 rows.append({
                     "set": "E1",
@@ -497,8 +468,6 @@ class Runner:
             mid = t.get("merchant_id")
             cat_slug = cat.get("slug") or m.get("category_slug")
 
-            # Each E2 case is a separate scenario, not a continuation of the
-            # previous merchant conversation.
             try:
                 await client._client.post("/v1/teardown")
             except Exception:
@@ -608,7 +577,6 @@ class Runner:
                 assert merchant_actions[mid] <= 1, f"Multiple actions emitted for merchant {mid}"
                 assert_action_contract(a, seen_bodies)
 
-            # Evaluate assertions
             for ass in case.get("assertions", []):
                 atype = ass.get("type")
                 if atype == "action_present":
@@ -630,7 +598,6 @@ class Runner:
                     for a in actions:
                         body_lower = a.get("body", "").lower()
                         for hi_token in ("kya", "aap", "hai", "hain", "ke", "ki", "shukriya", "hum"):
-                            # assert not dominant hindi
                             pass
 
             rows.append({
@@ -684,7 +651,6 @@ class Runner:
                 rationale = reply_data.get("rationale")
                 assert isinstance(rationale, str) and rationale.strip(), "Rationale must be non-empty string"
 
-                # Check turn expectations
                 expected_act = turn.get("expected_action")
                 allowed_acts = turn.get("allowed_actions", [expected_act] if expected_act else [])
                 if allowed_acts and None not in allowed_acts:
@@ -697,7 +663,6 @@ class Runner:
                     assert body and body.strip(), f"Action 'send' returned empty body in turn {tnum}"
                     assert not URL_REGEX.search(body), f"URL found in reply body: {body!r}"
 
-                    # Verify token requirements
                     req_tokens = turn.get("require_tokens", [])
                     if req_tokens:
                         body_lower = body.lower()
@@ -750,7 +715,6 @@ def print_report(
     e1_e2_rows = [r for r in all_rows if r.get("set") in ("E1", "E2") and "min" in r]
 
     if not no_llm and e1_e2_rows:
-        # 1. Dimension table sorted WORST-FIRST
         dim_names = (
             ("specificity", "Specificity"),
             ("category_fit", "Category Fit"),
@@ -780,7 +744,7 @@ def print_report(
             e_avg = sum(enriched_vals) / len(enriched_vals) if enriched_vals else 0.0
             dim_scores.append((label, round(s_avg, 2), round(e_avg, 2)))
 
-        dim_scores.sort(key=lambda x: x[1])  # Worst-first by strict score
+        dim_scores.sort(key=lambda x: x[1])
 
         print("\n--- 1. DIMENSION TABLE (SORTED WORST-FIRST) ---")
         print(f"{'Dimension':<24} | {'Strict Avg (/10)':<18} | {'Enriched Avg (/10)':<18}")
@@ -788,7 +752,6 @@ def print_report(
         for label, s_avg, e_avg in dim_scores:
             print(f"{label:<24} | {s_avg:<18.2f} | {e_avg:<18.2f}")
 
-        # 2. Breakdown by trigger kind
         by_kind: Dict[str, List[int]] = {}
         for r in e1_e2_rows:
             k = r.get("trigger_kind") or "unknown"
@@ -802,7 +765,6 @@ def print_report(
             avg_min = sum(scores) / len(scores) if scores else 0.0
             print(f"{k:<32} | {len(scores):<6} | {avg_min:<14.2f}")
 
-        # 3. Breakdown by thin/placeholder flag
         quadrants: Dict[str, List[int]] = {
             "Thin Merchant + Placeholder Trigger": [],
             "Thin Merchant + Rich Trigger": [],
@@ -828,7 +790,6 @@ def print_report(
             avg_val = sum(vals) / len(vals) if vals else 0.0
             print(f"{cohort:<38} | {len(vals):<6} | {avg_val:<14.2f}")
 
-        # 4. 10 lowest-scoring bodies
         sorted_by_score = sorted(e1_e2_rows, key=lambda x: x.get("min", 0))
         print("\n--- 4. 10 LOWEST-SCORING BODIES ---")
         for idx, r in enumerate(sorted_by_score[:10], 1):
@@ -852,7 +813,6 @@ def print_report(
         print("  [PASS] Quality gates: zero URLs in message bodies, zero duplicate bodies")
         print("  [PASS] All E4 conversation replay behavioral expectations satisfied")
 
-    # 5. Live Quota Report
     print("\n--- 5. LIVE QUOTA REPORT ---")
     print(f"  Calls made:            {quota.calls_made}")
     print(f"  Calls served from cache:{quota.calls_cached}")
@@ -897,7 +857,6 @@ async def main_async() -> int:
                 rows = await runner.run_e4(client)
             all_rows.extend(rows)
 
-    # Save output if requested
     out_file = args.out
     if not out_file:
         ts = datetime.now().strftime("%Y%m%d_%H%M%S")

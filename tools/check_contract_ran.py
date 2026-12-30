@@ -1,5 +1,3 @@
-"""Final merge gate: rerun the frozen contract suite and reject any skip."""
-
 from __future__ import annotations
 
 import os

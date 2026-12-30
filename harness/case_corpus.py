@@ -1,12 +1,3 @@
-"""Extract the case-study corpus for the anti-plagiarism check (trap T10).
-
-Parses the composed-message bodies out of ``examples/case-studies.md`` and
-Appendix A/B of ``challenge-brief.md``, then exposes word 8-grams (default) of
-every body. The validator hard-fails any candidate body sharing an 8-gram with
-this corpus — the judge runs the same similarity check, so our own fallback
-frames must pass it too, which forces original wording.
-"""
-
 from __future__ import annotations
 
 import re
@@ -33,8 +24,6 @@ def _extract_bodies(md_text: str) -> list[str]:
         body = match.group(1).strip()
         if not body:
             continue
-        # confirm the fence sits under a "Composed message" heading within the
-        # previous few lines (keeps json/yaml blocks out)
         fence_start_line = md_text[: match.start()].count("\n")
         context = "\n".join(lines[max(0, fence_start_line - 5): fence_start_line])
         if not _COMPOSED_HINT.search(context):
@@ -46,7 +35,6 @@ def _extract_bodies(md_text: str) -> list[str]:
 
 
 def load_case_bodies() -> list[str]:
-    """Every composed message body found in the two source documents."""
     bodies: list[str] = []
     for path in _SOURCES:
         if not path.exists():
@@ -56,7 +44,6 @@ def load_case_bodies() -> list[str]:
 
 
 def load_case_ngrams(n: int = 8) -> set[tuple[str, ...]]:
-    """Word n-grams over every case-study body (the plagiarism oracle set)."""
     corpus: set[tuple[str, ...]] = set()
     for body in load_case_bodies():
         corpus |= ngrams(body, n=n)

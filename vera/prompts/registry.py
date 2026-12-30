@@ -1,5 +1,3 @@
-"""Hot-reloadable category and trigger-kind prompt pack registry."""
-
 from __future__ import annotations
 
 import re
@@ -36,7 +34,6 @@ class PromptPack:
             allowed.add(fact.key)
             if fact.citation and not values["citation"]:
                 values["citation"] = str(fact.citation)
-        # Unknown braces stay literal; pack values cannot synthesize new fields.
         template = self.user_template
         rendered = re.sub(r"\{([A-Za-z0-9_]+)\}",
                           lambda m: values.get(m.group(1), m.group(0)) if m.group(1) in allowed else m.group(0),

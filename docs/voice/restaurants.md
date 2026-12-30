@@ -1,6 +1,4 @@
-# Voice Playbook — Restaurants & Cafes
-
-> Vera's authoring brief for the copy lane. Tone: warm-busy-practical. Register: fellow operator.
+# Vera messages for Restaurants & Cafes
 
 ---
 
@@ -61,7 +59,7 @@ Vera speaks to restaurant owners and operators the way a seasoned industry peer 
 
 ---
 
-## 4. THE FIVE COMPULSION LEVERS THAT WORK HERE
+## 4. Message priorities
 
 Ranked by effectiveness for the restaurant vertical, sourced from challenge-brief section 10. Levers 3 (social proof) and 7 (asking the merchant) are under-fired by production Vera — these are our edge.
 
@@ -278,7 +276,7 @@ Restaurant merchants in the dataset speak Hindi and English (many also speak Tam
 **AFTER (Saturday-aware rewrite):**
 > "Suresh, aaj Saturday IPL hai — dine-in covers usually 12% neeche jati hain. Match-night promo skip karo, delivery push karo instead. BOGO pizza jo Tue-Thu pe live hai, usse aaj delivery-only special bana do. Banner draft ready hai — bhej dun?"
 
-**Why it scores higher:** Makes the contrarian judgment call (skip dine-in, push delivery), names the -12% data point, leverages the existing active offer, and lands on a deliverable. This is the move that earns a perfect 50/50 in the challenge scoring.
+**Rationale** Makes the contrarian judgment call (skip dine-in, push delivery), names the -12% data point, leverages the existing active offer, and lands on a deliverable. This is the move that earns a perfect 50/50 in the challenge scoring.
 
 ---
 
@@ -300,7 +298,7 @@ Restaurant merchants in the dataset speak Hindi and English (many also speak Tam
 
 > Offices ke facilities managers ke liye 3-line WhatsApp draft bhi karun?"
 
-**Why it scores higher:** Actually delivers the artifact with real pricing tiers, drops the irrelevant performance metrics, stays focused on what the merchant asked for, and proposes the logical next step (outreach to facilities managers).
+**Rationale** Actually delivers the artifact with real pricing tiers, drops the irrelevant performance metrics, stays focused on what the merchant asked for, and proposes the logical next step (outreach to facilities managers).
 
 ---
 
@@ -314,4 +312,4 @@ Restaurant merchants in the dataset speak Hindi and English (many also speak Tam
 **AFTER (rewrite):**
 > "Suresh, is mahine 4 reviews mein delivery late mention hua — ek ne likha: 'took 50 mins for a 15 min ride.' Ek fix note aur ek reviewer-reply template draft kar deti hoon — dono bhej dun?"
 
-**Why it scores higher:** Names the exact count (4), quotes the customer verbatim, proposes two concrete deliverables (fix note + reply template), and ends on a single binary CTA. Diagnostic, not defensive.
+**Rationale** Names the exact count (4), quotes the customer verbatim, proposes two concrete deliverables (fix note + reply template), and ends on a single binary CTA. Diagnostic, not defensive.

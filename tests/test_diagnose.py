@@ -1,5 +1,3 @@
-"""Tests for the diagnosis funnel (Defect B) — one test per rule, real merchants."""
-
 import json
 
 import pytest
@@ -35,22 +33,17 @@ def test_funnel_subscription_cause_names_expiry_and_reconciles(categories, now):
         {"id": "t", "kind": "perf_dip", "scope": "merchant", "payload": {"placeholder": True}},
         now)
     assert diagnosis.rule_id == "subscription_lapse_with_dip"
-    # D2: the FUNNEL leads and reconciles in one sentence with BOTH benchmark
-    # values; the expired subscription is a separate aside, never the cause
     assert "2,547" in diagnosis.story and "22" in diagnosis.story
     assert "2,400" in diagnosis.story and "4.0%" in diagnosis.story and "28" in diagnosis.story
     assert diagnosis.primary.key == "gap_calls"
     assert any(f.key == "subscription_days_since_expiry" for f in diagnosis.supporting)
-    # no causal connective: a lapse may not be cited as damaging a metric
-    # that is above its benchmark
     for connective in ("because", "isliye", "effect dikh raha", "due to", "ke karan"):
         assert connective not in diagnosis.story.lower()
         assert connective not in diagnosis.story_hi.lower()
-    assert "39" in diagnosis.story and "lapse" in diagnosis.story  # the aside
+    assert "39" in diagnosis.story and "lapse" in diagnosis.story
 
 
 def test_funnel_leakage_rule(categories, now):
-    # m_023 with an ACTIVE subscription falls to the plain leakage read
     diagnosis, _, _, _, _ = _diagnose_for(
         categories, "expanded/merchants/m_023_sushma_salon_pune.json",
         {"id": "t", "kind": "perf_dip", "scope": "merchant", "payload": {"placeholder": True}},
@@ -110,7 +103,6 @@ def test_digest_rule_keeps_research_triggers_digest_anchored(categories, now):
 
 
 def test_asset_pivot_when_nothing_material(categories, now):
-    # m_006 is peer-leading on every axis: nothing material -> asset pivot
     diagnosis, _, _, _, _ = _diagnose_for(
         categories, "expanded/merchants/m_006_southindiancafe_restaurant_bangalore.json",
         {"id": "t", "kind": "festival_upcoming", "scope": "merchant",
@@ -128,7 +120,6 @@ def test_pick_primary_delegates_to_diagnosis(categories, now):
                                 trigger=trigger, customer=None, now=now)
     primary = pick_primary(facts, trigger, merchant=merchant,
                            category=categories["salons"], now=now)
-    # the funnel's driver (the call deficit) leads; the lapse is the aside
     assert primary.key == "gap_calls"
 
 
@@ -146,15 +137,10 @@ def test_m023_body_names_subscription_and_reconciles(categories, now):
                                trigger=trigger, customer=None, facts=facts,
                                voice=voice, now=now)
     body_lower = message.body.lower()
-    # both benchmark values quantified (D2.6)
     assert "2,400" in message.body and "4.0%" in message.body and "28" in message.body
     assert "2,547" in message.body and "22" in message.body
-    # the subscription appears only as an aside (D2.5)
     assert "39" in body_lower and "lapse" in body_lower
-    # no false causal claim: the listing is NOT asserted damaged
     assert "effect dikh raha" not in body_lower
-    # a concrete service_at_price offer is named (D2.7)
     assert "Rs.99" in message.body or "Rs.149" in message.body or "Rs.299" in message.body \
         or "Rs.499" in message.body
-    # Hindi grammar: no English article inside the Hindi clause (D2 grammar fix)
     assert "dono the" not in body_lower

@@ -1,28 +1,3 @@
-"""Conditional-fact resolver (Defect C): pick the RIGHT offer and surface the
-high-value facts a plain extraction misses.
-
-``select_offer`` precedence (first match wins):
-1. merchant ``offers[]`` with ``status == "active"`` whose title matches a
-   customer attribute — senior status (``senior_citizen`` / age band ≥ 60 →
-   title contains senior/65/silver), a training/health/previous focus (matching
-   service word), or the customer's received services (matching or
-   complementary service word);
-2. otherwise the merchant's active offer with the LOWEST price point that fits
-   the trigger intent (refill/delivery intents prefer delivery titles);
-3. otherwise an expired merchant offer (reactivation hook);
-4. otherwise ``category.offer_catalog`` filtered by audience (senior →
-   senior-flavoured; repeat-trigger → repeat_user; else new_user/all) and by
-   ``type``, preferring ``service_at_price`` and ``free_service``/``free_trial``
-   over ``percentage_discount`` and ``bogo`` — brief §11: service+price beats
-   discount framing.
-
-``attach_conditionals`` surfaces the cheap high-value facts: subscription
-runway (≤21 days, either direction), the full customer_aggregate (keys read
-dynamically), the customer's personalisation points (preferred stylist, family
-size, office nearby, wedding date), review quotes at salience 1.0, and tenure
-for otherwise-thin merchants. Pure and deterministic.
-"""
-
 from __future__ import annotations
 
 import re
@@ -37,7 +12,6 @@ _PRICE_RE = re.compile(r"(?:₹|Rs\.?)\s?([\d,]+)", re.IGNORECASE)
 
 _FOCUS_STOPWORDS = {"and", "the", "with", "management", "focus"}
 
-# catalog types ranked: service+price framing beats discount framing (brief §11)
 _TYPE_PREFERENCE = (
     "service_at_price", "free_service", "free_trial", "membership",
     "free_addon", "percentage_discount", "bogo",
@@ -115,16 +89,13 @@ def select_offer(offers: list[Fact], offer_catalog: list[Fact], *,
                  customer: dict | None = None, trigger: dict | None = None,
                  merchant: dict | None = None,
                  category: dict | None = None) -> Fact | None:
-    """The ONE offer this message should carry, by the precedence above."""
     active = [f for f in offers if f.key.startswith("offer_active_")]
     expired = [f for f in offers if f.key.startswith("offer_expired_")]
 
-    # 1. active offer matching a customer attribute
     for fact in active:
         if _matches_attribute(fact.value, customer):
             return fact
 
-    # 2. lowest-price active offer, delivery-flavoured first for refill intents
     if active:
         pool = list(active)
         if _intent_prefers_delivery(trigger):
@@ -137,11 +108,9 @@ def select_offer(offers: list[Fact], offer_catalog: list[Fact], *,
             return pool[0]
         return pool[0] if pool else None
 
-    # 3. expired offer as the reactivation hook
     if expired:
         return expired[0]
 
-    # 4. catalog fallback, filtered by audience and type
     entries = _catalog_entries(category)
     if not entries and offer_catalog:
         return offer_catalog[0]
@@ -185,10 +154,6 @@ def select_offer(offers: list[Fact], offer_catalog: list[Fact], *,
 def attach_conditionals(facts: list[Fact], *, category: dict | None,
                         merchant: dict | None, trigger: dict | None,
                         customer: dict | None, now: datetime | None) -> list[Fact]:
-    """Add (or boost) the conditional high-value facts, deterministically.
-
-    Returns a new list; input facts are never mutated.
-    """
     result: list[Fact] = []
     seen: set[str] = set()
     for fact in facts:
@@ -218,7 +183,6 @@ def attach_conditionals(facts: list[Fact], *, category: dict | None,
             f"{plan} plan renews in {int(days_remaining)} days",
             "merchant.subscription.days_remaining", "subscription", 1.0)
 
-    # personalisation points from the customer's preferences
     preferences = (customer or {}).get("preferences") or {}
     stylist = preferences.get("preferred_stylist")
     if stylist:
@@ -239,14 +203,12 @@ def attach_conditionals(facts: list[Fact], *, category: dict | None,
             f"goal: {str(focus).replace('_', ' ')}",
             "customer.preferences.focus", "customer", 0.8)
 
-    # verbatim customer language is the strongest grounded material there is
     for i, fact in enumerate(result):
         if fact.key.startswith("review_quote_") and fact.salience < 1.0:
             result[i] = Fact(key=fact.key, value=fact.value, phrase=fact.phrase,
                              json_path=fact.json_path, kind=fact.kind, salience=1.0,
                              citation=fact.citation)
 
-    # tenure matters most when the merchant is otherwise thin
     thin = not (merchant or {}).get("offers") and not (merchant or {}).get("review_themes")
     if thin:
         for i, fact in enumerate(result):

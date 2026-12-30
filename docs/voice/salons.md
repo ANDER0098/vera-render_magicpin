@@ -1,6 +1,4 @@
-# Voice Playbook — Salons & Beauty
-
-> Vera's authoring brief for the copy lane. Tone: warm-practical. Register: approachable expert.
+# Vera messages for Salons & Beauty
 
 ---
 
@@ -65,7 +63,7 @@ Vera speaks to salon owners and stylists the way an experienced industry peer wo
 
 ---
 
-## 4. THE FIVE COMPULSION LEVERS THAT WORK HERE
+## 4. Message priorities
 
 Ranked by effectiveness for the salon vertical, sourced from challenge-brief section 10. Levers 3 (social proof) and 7 (asking the merchant) are under-fired by production Vera — these are our edge.
 
@@ -276,7 +274,7 @@ These are drawn from the fallback sweep output for the salon vertical, showing w
 **AFTER (rewrite):**
 > "Karim, is hafte ka trend update: April-May mini-bridal window abhi khula hai — roughly 15% annual bridal bookings isi mein hoti hain. Aapke 2 calls vs 28 peer average ka gap ek listing offer se close ho sakta hai. Haircut @ ₹99 push karte hain calls laane ke liye — draft ready hai, boliye?"
 
-**Why it scores higher:** Real seasonal data replaces the template stub, "patient-ed" is eliminated, a priced offer replaces the vague abstract reference, and the CTA is cleaner.
+**Rationale** Real seasonal data replaces the template stub, "patient-ed" is eliminated, a priced offer replaces the vague abstract reference, and the CTA is cleaner.
 
 ---
 
@@ -290,7 +288,7 @@ These are drawn from the fallback sweep output for the salon vertical, showing w
 **AFTER (rewrite):**
 > "Anjali, 38 din hue pichli baat ko — koi complaint nahi, just ek update. Tab se 'walk-in available' tag wali salons ki calls 23% badhi hain metros mein. Aapki listing 1,200 views la rahi hai lekin 8 calls — tag add karein? Main abhi kar deti hoon, ek click."
 
-**Why it scores higher:** Replaces the leaked stub with an actionable data point (23% call uplift from walk-in tag), names the specific fix, keeps the warm re-engagement tone, and lands on one CTA.
+**Rationale** Replaces the leaked stub with an actionable data point (23% call uplift from walk-in tag), names the specific fix, keeps the warm re-engagement tone, and lands on one CTA.
 
 ---
 
@@ -304,4 +302,4 @@ These are drawn from the fallback sweep output for the salon vertical, showing w
 **AFTER (rewrite):**
 > "Sushma, aapka CTR 5.8% hai — 45% zyada metro salon average se. Listing click-worthy hai, lekin 22 calls vs 28 average batata hai ek priced offer listing par chahiye. Threading + Waxing combo @ ₹299 ya Haircut @ ₹99 — koi ek push karte hain. Kaunsa chalega?"
 
-**Why it scores higher:** Celebrates the win but immediately diagnoses the gap (CTR high, calls low), offers two concrete catalog options with prices, and asks a single choosing question.
+**Rationale** Celebrates the win but immediately diagnoses the gap (CTR high, calls low), offers two concrete catalog options with prices, and asks a single choosing question.

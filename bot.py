@@ -1,13 +1,3 @@
-"""Official starter-compatible import path.
-
-Two roles:
-1. ``uvicorn bot:app`` keeps working (re-exports the FastAPI app from app.py).
-2. ``compose(category, merchant, trigger, customer)`` is the static entry
-   required by challenge-brief.md section 7.1. It drives the same production
-   planner + composer the HTTP server uses, in-process, with a disposable
-   store per call so every pair composes from a clean, deterministic slate.
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -16,7 +6,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from app import app  # noqa: F401  (uvicorn bot:app entrypoint)
+from app import app  # noqa: F401
 from vera.composer import compose as _compose_action
 from vera.config import Settings
 from vera.llm.adapter import build_adapter
@@ -24,13 +14,10 @@ from vera.planner import plan
 from vera.prompts.registry import PromptRegistry
 from vera.store import ContextStore
 
-# Fixed canonical clock: compose() must be deterministic given the same inputs,
-# so the static entry never reads the wall clock. Matches the runner's E1 instant.
 _CANONICAL_NOW = datetime(2026, 5, 1, 10, 0, 0, tzinfo=timezone.utc)
 
 
 class _FreshConversations:
-    """No-op conversation state: each static compose() starts from a clean slate."""
 
     last_sent_at: dict[str, str] = {}
 
@@ -56,11 +43,6 @@ def _stamp() -> str:
 
 def compose(category: dict, merchant: dict, trigger: dict,
             customer: dict | None) -> dict:
-    """
-    Inputs are the dicts loaded from the dataset JSON.
-    Returns a dict with keys: body, cta, send_as, suppression_key, rationale.
-    Deterministic given the same inputs; no LLM call, no network I/O.
-    """
     merchant = merchant or {}
     trigger = dict(trigger or {})
     category = category or {}

@@ -1,5 +1,3 @@
-"""Tests for the internal-vocabulary defence (Defect A)."""
-
 from pathlib import Path
 
 import pytest
@@ -31,7 +29,7 @@ def test_all_five_peer_scopes_present():
 
 
 def test_all_26_trigger_kinds_present():
-    kinds = {p.stem.split("_", 2)[-1] for p in ()}  # placeholder; real set below
+    kinds = {p.stem.split("_", 2)[-1] for p in ()}
     import json
     kinds = set()
     for path in (ROOT / "expanded" / "triggers").glob("*.json"):
@@ -134,18 +132,12 @@ def test_repair_fixes_internal_vocab_leak(categories, rich_dentist):
     recheck = validate(fixed, "binary_yes_no", "vera", facts=facts, voice=voice,
                        merchant=rich_dentist)
     assert not any(v.code == "internal_vocab_leak" for v in recheck)
-    # the one-numeral test body still trips the (intended) hard
-    # weak_specificity — the composer's numeral budget owns that fix
 
 
 def test_build_internal_vocab_matches_cached_loader(tmp_path):
     vocab = build_internal_vocab(ROOT / "expanded")
     assert vocab == VOCAB
 
-
-# ---------------------------------------------------------------------------
-# D1: payload enum surface + the generic net
-# ---------------------------------------------------------------------------
 
 @pytest.mark.parametrize("payload_value", [
     "summer_2026", "post_resolution_window_apr_jun", "what_service_in_demand_this_week",
@@ -157,10 +149,6 @@ def test_payload_enum_values_in_vocab_or_net(payload_value):
 
     in_vocab = payload_value.replace("_", " ") in VOCAB
     net = payload_net_variants({"payload": {"x": payload_value}})
-    # rewrite-target values (weight_loss, 6_month_cleaning, subscription_expiry)
-    # are deliberately exempt from both — their human form is blessed copy and
-    # their raw form is caught by the snake_case format net; everything else
-    # must sit in the vocabulary or the generic net
     assert in_vocab or net or rewrite_internal(payload_value) != payload_value, \
         f"'{payload_value}' uncovered"
 
@@ -172,7 +160,6 @@ def test_rewrite_target_payload_values_are_rewritten():
     assert "6-month cleaning" in rewrite_internal("6 month cleaning")
     assert "subscription expiry" in rewrite_internal("subscription expiry").lower() or \
         rewrite_internal("subscription expiry") == "your subscription expiry"
-    # raw snake_case forms are caught by the format net in validate()
     assert "_" in "weight_loss" and "_" in "6_month_cleaning"
 
 
@@ -200,8 +187,6 @@ def test_skin_prep_program_rewrite():
 
 
 def test_generic_net_catches_synthetic_unseen_payload_field(categories, rich_dentist):
-    """The net that survives unseen Phase-3 fields: an unhumanised payload
-    value rendered raw hard-fails even though it is in no vocabulary."""
     from datetime import datetime, timezone
 
     from vera.signals.derived import derive_facts

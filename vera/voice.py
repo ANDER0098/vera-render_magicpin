@@ -1,10 +1,3 @@
-"""Voice resolution: salutation, language, honorific, emoji, code-mix.
-
-Invariant: ``script`` is ALWAYS ``"latin"`` — romanised Hinglish only, exactly
-like the production transcripts (challenge-brief §9). Devanagari is never
-emitted. All resolution is pure and deterministic given the inputs.
-"""
-
 from __future__ import annotations
 
 import re
@@ -25,8 +18,6 @@ LANG_CODE_MAP = {
     "mr-en mix": "mr_en",
 }
 
-# Local-language greeting words — raise salience of a greeting in the
-# merchant's regional language without ever changing the Latin script.
 REGIONAL_GREETINGS = {"mr": "Namaskar", "ta": "Vanakkam", "te": "Namaskaram", "kn": "Namaskara"}
 
 GREETINGS = {
@@ -48,8 +39,6 @@ HINGLISH_MARKERS: tuple[str, ...] = (
     "theek", "accha", "badhiya", "chalega", "matlab", "bilkul",
 )
 
-# Emoji policy: at most one, category-appropriate. Never for pharmacies or any
-# compliance/regulation/supply-alert frame; never for hostile/opt-out replies.
 _EMOJI_BY_CATEGORY = {
     "salons": "✨",
     "gyms": "💪",
@@ -66,23 +55,21 @@ _HONORIFIC_PREFIX = re.compile(r"^(?:mr\.?|mrs\.?|ms\.?|dr\.?)\s+", re.IGNORECAS
 
 @dataclass(frozen=True)
 class Voice:
-    """Resolved voice pack for one (category, merchant, trigger, customer?) tuple."""
 
-    salutation: str          # e.g. "Dr. Meera" / "Sushma" / "Namaste Sharma ji"
-    tone: str                # category.voice.tone
-    register: str            # category.voice.register
+    salutation: str
+    tone: str
+    register: str
     vocab_allowed: tuple[str, ...]
     vocab_taboo: tuple[str, ...]
-    lang: str                # en | hi_en | hi | te_en | kn_en | ta_en | mr_en
-    script: str              # always "latin"
-    emoji: str | None        # at most one, category-appropriate, or None
-    honorific: str | None    # "Dr." for dentists, "ji" for senior customers
-    recipient: str = "merchant"   # customer | guardian | parent | merchant
-    third_person_subject: str = ""  # the customer's name when an intermediary reads
+    lang: str
+    script: str
+    emoji: str | None
+    honorific: str | None
+    recipient: str = "merchant"
+    third_person_subject: str = ""
 
 
 def _third_person_name(identity: dict) -> str:
-    """'Mr. Sharma' -> 'Sharma ji' for seniors; plain name otherwise."""
     raw = str(identity.get("name") or "").strip()
     if not raw:
         return ""
@@ -97,7 +84,7 @@ def _third_person_name(identity: dict) -> str:
 def _taboo_from(category: dict | None) -> tuple[str, ...]:
     voice = ((category or {}).get("voice") or {})
     raw = voice.get("vocab_taboo")
-    if raw is None:  # design doc calls it `taboos`; support both keys
+    if raw is None:
         raw = voice.get("taboos")
     if isinstance(raw, list):
         return tuple(str(t) for t in raw)
@@ -132,7 +119,6 @@ def _customer_salutation(customer: dict) -> tuple[str, str | None]:
         surname = core.split()[-1] if core.split() else core
         return f"Namaste {surname} ji", "ji"
     if parent:
-        # address the parent; the child is mentioned by first name in copy
         return parent.group("parent").strip(), None
     first = _HONORIFIC_PREFIX.sub("", raw_name).split()
     return (first[0] if first else raw_name), None
@@ -149,18 +135,12 @@ def _merchant_salutation(category: dict | None, merchant: dict | None) -> str:
             return f"Dr. {owner}"
         return owner
     business = str(identity.get("name") or "").strip()
-    return business  # never a bare "Hi"
+    return business
 
 
 def resolve_voice(category: dict | None, merchant: dict | None,
                   customer: dict | None, trigger: dict | None,
                   history: list[dict] | None = None) -> Voice:
-    """Resolve salutation, language, register, emoji policy and honorifics.
-
-    Deterministic and pure; ``history`` (list of {from, body}) only nudges the
-    merchant-facing language toward English when the last two merchant turns
-    are pure English.
-    """
     voice_cfg = (category or {}).get("voice") or {}
     slug = str((category or {}).get("slug") or (merchant or {}).get("category_slug") or "")
     kind = str((trigger or {}).get("kind") or "")
@@ -173,15 +153,12 @@ def resolve_voice(category: dict | None, merchant: dict | None,
         channel = str((customer.get("preferences") or {}).get("channel") or "")
         parent = _NAME_WITH_PARENT.match(str(identity.get("name") or ""))
         if channel == "whatsapp_via_son" or channel == "whatsapp_via_guardian":
-            # the son/daughter reads this thread: greet them, refer to the
-            # customer in the third person (case study 10 pattern)
             recipient = "guardian"
             third_person = _third_person_name(identity)
             salutation = "Namaste" if lang_pref_hindi(customer) else "Hello"
             honorific = None
             lang = LANG_CODE_MAP.get(str(identity.get("language_pref") or "").lower(), "en")
         elif channel == "whatsapp_via_parent" or parent:
-            # the parent reads: address them by name, child in third person
             recipient = "parent"
             third_person = parent.group("child").strip() if parent else _third_person_name(identity)
             salutation, honorific = _customer_salutation(customer)
@@ -228,10 +205,6 @@ def resolve_voice(category: dict | None, merchant: dict | None,
 
 
 def localize_numbers(s: str, lang: str = "en") -> str:
-    """Use ``Rs.`` in output text, never the ``₹`` glyph (ASCII-safe whitelist).
-
-    ``₹`` is accepted on input; output is always ``Rs.``. Idempotent.
-    """
     if not s:
         return s
     out = s.replace("₹ ", "Rs.").replace("₹", "Rs.")

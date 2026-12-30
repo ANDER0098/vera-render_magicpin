@@ -1,33 +1,3 @@
-"""Diagnosis (Defect B): pick the ONE signal that should drive the message and
-reconcile the numbers instead of stapling them.
-
-The rubric's "Decision quality" line: *strong bots do not repeat every
-available fact; they choose the one signal that should drive the next message.*
-The funnel below is evaluated first-match-wins. Each rule produces a story that
-RECONCILES the numbers (e.g. a great CTR with falling calls reads as a
-conversion problem, never as two unrelated facts), plus a recommended action.
-
-Rules, in evaluation order:
-1. ``milestone``        — milestone imminent: frame the gap, not the milestone.
-2. ``review_theme``     — neg theme with occurrences_30d >= 3 (or a payload
-                          theme): quote the common_quote verbatim, give count.
-3. ``seasonal``         — seasonal dip flagged expected: reframe, do not alarm.
-4. ``subscription_cause`` — a perf dip while the plan is expired/trial: the
-                          subscription is the leading candidate cause — NAME it,
-                          and fold the views/CTR/calls funnel read into the same
-                          sentence so the contradiction is reconciled.
-5. ``funnel_leakage``   — views ≥ peer, ctr ≥ peer, calls < peer.
-6. ``funnel_visibility``— views < peer, ctr ≥ peer.
-7. ``funnel_conversion``— views ≥ peer, ctr < peer.
-8. ``funnel_both``      — both sides below peer.
-9. ``asset_pivot``      — nothing material: pivot to the top category asset
-                          (in-season beat, trend signal, or digest item).
-
-The subscription-cause rule deliberately precedes the plain funnel: when the
-plan lapsed, that fact *explains* the funnel shape and must be named (case
-study logic: the judge rewards the causal call). Pure and deterministic.
-"""
-
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -37,23 +7,23 @@ from .derived import Fact, is_placeholder_trigger
 
 __all__ = ["Diagnosis", "diagnose"]
 
-_MATERIAL_GAP = 15  # percent
+_MATERIAL_GAP = 15
 
 
 @dataclass(frozen=True)
 class Diagnosis:
     rule_id: str
-    story: str                       # one-sentence read (English)
-    story_hi: str                    # romanised-Hinglish rendering
+    story: str
+    story_hi: str
     primary: Fact | None
-    supporting: tuple[Fact, ...]     # at most 2
-    recommended_action: str          # what Vera offers to do
+    supporting: tuple[Fact, ...]
+    recommended_action: str
     action_hi: str
     json_paths: tuple[str, ...]
-    licensed_claims: tuple[str, ...] = ()   # causal connectives this rule may use
+    licensed_claims: tuple[str, ...] = ()
 
     @property
-    def rule(self) -> str:  # backwards-compatible alias
+    def rule(self) -> str:
         return self.rule_id
 
 
@@ -103,9 +73,6 @@ def _neg_review_theme(facts: list[Fact], merchant: dict | None) -> tuple[Fact, F
 
 
 def _diagnose_funnel(facts: list[Fact], scope: str) -> tuple[str, str, Fact | None, tuple[Fact, ...], str, str, str] | None:
-    """Views/CTR/calls funnel read — always quantified with BOTH sides of the
-    benchmark. Returns (story, story_hi, primary, supporting, action,
-    action_hi, rule) or None when the shape is incomplete."""
     views = _fact(facts, "views")
     calls = _fact(facts, "calls")
     ctr = _fact(facts, "ctr")
@@ -181,7 +148,6 @@ def _diagnose_funnel(facts: list[Fact], scope: str) -> tuple[str, str, Fact | No
 def diagnose(facts: list[Fact], *, merchant: dict | None = None,
              category: dict | None = None, trigger: dict | None = None,
              now: datetime | None = None) -> Diagnosis | None:
-    """Run the diagnosis funnel over the fact list. First match wins."""
     if not facts:
         return None
     kind = str((trigger or {}).get("kind") or "")
@@ -192,7 +158,6 @@ def diagnose(facts: list[Fact], *, merchant: dict | None = None,
 
         scope = scope_display(peer["scope"])
 
-    # 1. milestone -----------------------------------------------------------
     if kind == "milestone_reached":
         gap_fact = _fact(facts, "payload_milestone_gap")
         metric = _fact(facts, "payload_metric")
@@ -216,7 +181,6 @@ def diagnose(facts: list[Fact], *, merchant: dict | None = None,
                              action_hi="aaj hi last few push kar dete hain",
                              json_paths=(gap_fact.json_path,))
 
-    # 2. review theme ----------------------------------------------------------
     if kind == "review_theme_emerged":
         found = _neg_review_theme(facts, merchant)
         if found:
@@ -236,7 +200,6 @@ def diagnose(facts: list[Fact], *, merchant: dict | None = None,
                              action_hi="fix note + review-reply template draft kar deti hoon",
                              json_paths=paths)
 
-    # 3. seasonal reframe -------------------------------------------------------
     in_season = _in_season(facts)
     expected = _fact(facts, "payload_is_expected_seasonal")
     expected_seasonal = (expected is not None and expected.value is True) or kind == "seasonal_perf_dip"
@@ -251,9 +214,6 @@ def diagnose(facts: list[Fact], *, merchant: dict | None = None,
                          action_hi="spend rok kar dip weeks ke liye retention play",
                          json_paths=(in_season.json_path,))
 
-    # 4/5. perf dip: subscription cause, then the plain funnel -----------------
-    # The funnel must not hijack asset/knowledge-kind messages: a research
-    # digest for a dipping merchant is still a digest message.
     _PERF_KINDS = {"perf_dip", "seasonal_perf_dip", "perf_spike", "renewal_due",
                    "winback_eligible", "dormant_with_vera", "milestone_reached"}
     _ASSET_KINDS = {"research_digest", "cde_opportunity", "regulation_change",
@@ -281,9 +241,6 @@ def diagnose(facts: list[Fact], *, merchant: dict | None = None,
         trial_days = _fact(facts, "subscription_days_remaining")
         if status in ("expired", "trial") or (status == "" and (since_expiry or trial_days)):
             funnel = _diagnose_funnel(facts, scope)
-            # D2: the funnel read leads; the lapse is a separate ASIDE, phrased
-            # as a hypothesis — never as the cause of a metric that is above
-            # its benchmark. No causal connective is licensed by this rule.
             aside_en = _aside_en(status, since_expiry, trial_days,
                                  _fact(facts, "subscription_plan"))
             aside_hi = _aside_hi(status, since_expiry, trial_days,
@@ -314,7 +271,6 @@ def diagnose(facts: list[Fact], *, merchant: dict | None = None,
                              recommended_action=action, action_hi=action_hi,
                              json_paths=tuple(f.json_path for f in (primary,) + tuple(supporting) if f))
 
-    # 6. digest / asset kinds and the nothing-material pivot --------------------
     if kind in ("research_digest", "cde_opportunity", "regulation_change", "supply_alert"):
         digests = [f for f in facts if f.kind == "digest" and f.salience >= 0.999
                    and not f.key.endswith(("_summary", "_date", "_trial_n", "_credits"))]
@@ -338,9 +294,6 @@ def _int_or(gap_fact: Fact, target_fact: Fact | None) -> str:
 
 def _aside_en(status: str, since_expiry: Fact | None, trial_days: Fact | None,
               plan: Fact | None) -> str:
-    """The subscription state as a neutral aside — never framed as the cause
-    of any metric (D2: a causal claim may not cite an above-benchmark metric
-    as evidence of damage)."""
     plan_text = str(plan.value) if plan else "plan"
     if status == "expired" and since_expiry and isinstance(since_expiry.value, (int, float)):
         return (f"separately, your {plan_text} plan lapsed {int(since_expiry.value)} days "
@@ -369,7 +322,6 @@ def _aside_hi(status: str, since_expiry: Fact | None, trial_days: Fact | None,
 
 def _asset_pivot(facts: list[Fact], category: dict | None,
                  trigger: dict | None) -> Diagnosis:
-    """Nothing material — pivot to the top category asset."""
     in_season = _in_season(facts)
     trend = next((f for f in sorted((x for x in facts if x.kind == "trend"),
                                     key=lambda f: (-f.salience, f.key))), None)

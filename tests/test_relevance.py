@@ -1,5 +1,3 @@
-"""Tests for the conditional-fact resolver (Defect C) and recipient register (Defect E)."""
-
 from dataclasses import replace
 
 from vera.signals.derived import derive_facts
@@ -61,9 +59,6 @@ def test_thin_merchant_still_resolves_a_priced_catalog_offer(categories, now):
 
 
 def test_never_percentage_discount_when_service_price_exists(categories, now):
-    # restaurants catalog has BOTH 'Flat 30% OFF' (percentage_discount) and
-    # 'Weekday Lunch Thali @ Rs.149' (service_at_price): the resolver must
-    # prefer the service+price framing for a neutral new-user context
     facts, merchant, category, customer, trigger = _facts_for(
         categories, "expanded/merchants/m_006_southindiancafe_restaurant_bangalore.json", now)
     merchant_no_offers = dict(merchant)
@@ -85,8 +80,6 @@ def test_never_percentage_discount_when_service_price_exists(categories, now):
 
 
 def test_attach_conditionals_surfaces_runway_and_personalisation(categories, now):
-    # m_004 Glamour: subscription expired 38 days (>21, so no runway fact);
-    # use m_002 Bharat whose renewal is due in 12 days
     facts, merchant, _, _, _ = _facts_for(
         categories, "expanded/merchants/m_002_bharat_dentist_mumbai.json", now)
     keys = {f.key for f in facts}
@@ -94,7 +87,6 @@ def test_attach_conditionals_surfaces_runway_and_personalisation(categories, now
     runway = next(f for f in facts if f.key == "runway_days_remaining")
     assert runway.salience == 1.0
 
-    # Kavya's preferences carry a wedding_date — cheapest personalisation point
     facts_k, _, _, _, _ = _facts_for(
         categories, "expanded/merchants/m_003_studio11_salon_hyderabad.json", now,
         customer_path="expanded/customers/c_005_kavya_for_m003.json")
@@ -147,7 +139,7 @@ def test_refill_body_addresses_the_intermediary(categories, now):
     message = compose_fallback("chronic_refill_due", category=category, merchant=merchant,
                                trigger=trigger, customer=customer, facts=facts,
                                voice=voice, now=now)
-    assert "Sharma ji ki" in message.body          # third person for the customer
-    assert "aapke bete" not in message.body        # the reader IS the son
-    assert "Reply CONFIRM" in message.body         # ask directed at the reader
-    assert "15%" in message.body                   # senior discount applied
+    assert "Sharma ji ki" in message.body
+    assert "aapke bete" not in message.body
+    assert "Reply CONFIRM" in message.body
+    assert "15%" in message.body

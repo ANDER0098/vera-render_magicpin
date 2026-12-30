@@ -1,26 +1,4 @@
 #!/usr/bin/env python3
-"""
-Expand seed JSON files into the full challenge dataset.
-
-Usage:
-    python generate_dataset.py --out ./expanded
-
-Reads from:
-    categories/*.json       — already-complete category contexts (5)
-    merchants_seed.json     — 10 representative merchants (2 per category)
-    customers_seed.json     — 15 representative customers
-    triggers_seed.json      — 25 representative triggers
-
-Writes to ./expanded/:
-    categories/{slug}.json          (5 files, copied as-is)
-    merchants/m_NNN_*.json          (50 files — seeds + 40 generated)
-    customers/c_NNN_*.json          (200 files — seeds + 185 generated)
-    triggers/trg_NNN_*.json         (100 files — seeds + 75 generated)
-    test_pairs.json                 (30 canonical (merchant, trigger) pairs all
-                                     candidates produce a message for)
-
-Deterministic — fixed seed, same output for everyone.
-"""
 
 from __future__ import annotations
 
@@ -30,9 +8,8 @@ import os
 import random
 from pathlib import Path
 
-SEED = 20260426  # fixed so every candidate gets the same expanded dataset
+SEED = 20260426
 
-# Indian city + locality pool for variation
 LOCALITIES = {
     "Delhi": ["Lajpat Nagar", "Saket", "Karol Bagh", "Pitampura", "Dwarka", "Rohini", "Greater Kailash", "Vasant Kunj", "Connaught Place", "Hauz Khas"],
     "Mumbai": ["Andheri West", "Bandra", "Borivali", "Powai", "Lower Parel", "Goregaon", "Thane", "Vile Parle", "Juhu", "Worli"],
@@ -116,7 +93,6 @@ def load_seeds(seed_dir: Path):
 
 
 def expand_merchants(seeds: list[dict], rnd: random.Random) -> list[dict]:
-    """Generate 8 additional merchants per category (10 total per category, 50 overall)."""
     expanded = list(seeds)
     by_cat = {}
     for m in seeds:
@@ -165,7 +141,6 @@ def expand_merchants(seeds: list[dict], rnd: random.Random) -> list[dict]:
 
 
 def expand_customers(seeds: list[dict], merchants: list[dict], rnd: random.Random) -> list[dict]:
-    """Generate ~3-5 customers per merchant up to 200 total."""
     expanded = list(seeds)
     next_idx = len(seeds) + 1
     target_per_merchant = 4
@@ -202,7 +177,6 @@ def expand_customers(seeds: list[dict], merchants: list[dict], rnd: random.Rando
 
 
 def expand_triggers(seeds: list[dict], merchants: list[dict], customers: list[dict], rnd: random.Random) -> list[dict]:
-    """Generate ~75 additional triggers spread across kinds + merchants."""
     expanded = list(seeds)
     next_idx = len(seeds) + 1
     additional_kinds = [
@@ -223,7 +197,7 @@ def expand_triggers(seeds: list[dict], merchants: list[dict], customers: list[di
         ("curious_ask_due", "internal", "merchant", 1),
     ]
     for kind, source, scope, urgency in additional_kinds:
-        for _ in range(5):  # 5 of each kind
+        for _ in range(5):
             if next_idx > 100: break
             m = rnd.choice(merchants)
             cust = None
@@ -265,14 +239,13 @@ def write_outputs(out_dir: Path, categories, merchants, customers, triggers):
 
 
 def write_test_pairs(out_dir: Path, triggers, rnd: random.Random):
-    """Pick 30 (merchant, trigger) pairs covering all kinds. Same set for everyone."""
     by_kind = {}
     for t in triggers:
         by_kind.setdefault(t["kind"], []).append(t)
     pairs = []
     test_id = 1
     for kind, ts in sorted(by_kind.items()):
-        for t in ts[:2]:  # take up to 2 per kind
+        for t in ts[:2]:
             pairs.append({"test_id": f"T{test_id:02d}", "trigger_id": t["id"],
                           "merchant_id": t["merchant_id"], "customer_id": t.get("customer_id")})
             test_id += 1

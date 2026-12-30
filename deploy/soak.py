@@ -194,7 +194,6 @@ def run(bot_url: str | None = None, rate: float = 10.0) -> int:
                     sample["merchant_id"] = late_mid
                     sample.setdefault("consent", {})["scope"] = ["recall_reminders", "appointment_reminders"]
                     customer_stamp = stamp
-                    # This customer context arrives two simulated minutes before its trigger.
                     _push(client, "customer", customer_id, sample, delivered_at=customer_stamp)
                     late = copy.deepcopy(recall_seed)
                     late.update(id="trg_soak_surprise_recall", customer_id=customer_id,

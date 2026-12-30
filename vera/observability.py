@@ -1,5 +1,3 @@
-"""Low-overhead structured logs and counters for request-level decisions."""
-
 from __future__ import annotations
 
 import json

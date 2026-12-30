@@ -1,5 +1,3 @@
-"""Deterministic-first grounded composition with a bounded optional LLM race."""
-
 from __future__ import annotations
 
 import asyncio
@@ -57,8 +55,6 @@ async def compose(item: Any, now: datetime, adapter: Any,
     floor_check = _validate_floor(floor, facts, voice, category, merchant, customer,
                                   trigger, scope, licensed_claims, prior)
     if has_hard(floor_check):
-        # The grounding lane's deterministic floor predates its latest strict
-        # checks. Try alternate grounded fact subsets before considering a send.
         for alternate_facts in _fallback_fact_variants(facts):
             alternate_diagnosis = diagnose(alternate_facts, merchant=merchant,
                                            category=category, trigger=trigger, now=now)
@@ -207,8 +203,6 @@ def _fallback_fact_variants(facts: list[Any]) -> list[list[Any]]:
         selected = [fact for fact in facts if fact.kind not in kinds]
         if selected and len(selected) < len(facts):
             variants.append(selected)
-    # A single-source fact-dump can sometimes be resolved by dropping only
-    # the performance slice while preserving trigger, category and cohort facts.
     keys = {"views", "calls", "directions", "ctr", "peer_avg_views_30d",
             "peer_avg_calls_30d", "peer_avg_rating", "benchmark_avg_ctr"}
     selected = [fact for fact in facts if fact.key not in keys]
@@ -233,8 +227,6 @@ def _action_key(item: Any, now: datetime, facts: list[Any], voice: Any) -> str:
 
 
 async def _daemon_call(function: Any, *args: Any, timeout: float, **kwargs: Any) -> Any:
-    """Run a synchronous provider in a daemon thread so a stuck SDK-free HTTP
-    adapter cannot hold server shutdown after its asyncio deadline expires."""
     loop = asyncio.get_running_loop()
     future = loop.create_future()
 

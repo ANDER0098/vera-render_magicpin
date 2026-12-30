@@ -1,54 +1,23 @@
 #!/usr/bin/env python3
-"""
-magicpin AI Challenge — LLM-Powered Judge Simulator
-====================================================
-
-A strict but fair judge that scores your bot and explains WHY.
-
-HOW TO USE:
-1. Edit the CONFIGURATION section below (lines 25-45)
-2. Set your LLM provider and API key
-3. Set your bot URL
-4. Run: python judge_simulator.py
-
-That's it!
-
-Author: magicpin AI Challenge Team
-"""
 
 import os
 
-# =============================================================================
-# ██████  CONFIGURATION - EDIT THIS SECTION ██████
-# =============================================================================
 
-# Your bot's URL (where your bot is running)
 BOT_URL = "http://localhost:8080"
 
-# Choose your LLM provider: "openai", "anthropic", "gemini", "deepseek", "groq", "ollama", "openrouter"
 LLM_PROVIDER = "gemini"
 
-# Provide the key through GEMINI_API_KEY in the process environment; never save it in source.
 LLM_API_KEY = os.environ.get("GEMINI_API_KEY", "")
 
-# Explicit, currently supported Gemini model. Override only through a reviewed code change.
 LLM_MODEL = "gemini-3.8-flash"
 
-# For Ollama only: local server URL
 OLLAMA_URL = "http://localhost:11434"
 
-# Which test to run by default
 TEST_SCENARIO = os.environ.get("TEST_SCENARIO", "all")
 
-# Never substitute a heuristic score for a failed or malformed LLM judge response.
 STRICT_JUDGE = True
-# The first run verifies credentials/model access. Later scenario runs can skip
-# a duplicate paid/quota-consuming probe; their real scoring request is still strict.
 SKIP_LLM_PROBE = os.environ.get("SKIP_LLM_PROBE", "").lower() in {"1", "true", "yes"}
 
-# =============================================================================
-# ██████  END OF CONFIGURATION - DON'T EDIT BELOW THIS LINE ██████
-# =============================================================================
 
 import sys
 import json
@@ -62,13 +31,9 @@ from pathlib import Path
 from urllib import request as urlrequest, error as urlerror
 from abc import ABC, abstractmethod
 
-# Constants
 TIMEOUT_LLM = 45
 DATASET_DIR = Path(__file__).parent / "dataset"
 
-# =============================================================================
-# TERMINAL OUTPUT
-# =============================================================================
 
 class Colors:
     HEADER = '\033[95m'
@@ -118,9 +83,6 @@ def print_reason(text: str):
 def print_hint(hint: str):
     print(f"\n  {Colors.YELLOW}Hint:{Colors.RESET} {hint}")
 
-# =============================================================================
-# DATA CLASSES
-# =============================================================================
 
 @dataclass
 class ScoreResult:
@@ -143,9 +105,6 @@ class ScoreResult:
         return max(0, self.specificity + self.category_fit + self.merchant_fit +
                    self.decision_quality + self.engagement_compulsion - self.penalties)
 
-# =============================================================================
-# LLM PROVIDERS
-# =============================================================================
 
 class LLMProvider(ABC):
     @abstractmethod
@@ -236,9 +195,6 @@ class GeminiProvider(LLMProvider):
                 resp = urlrequest.urlopen(req, timeout=TIMEOUT_LLM)
                 break
             except urlerror.HTTPError as exc:
-                # Gemini can return a transient 503 while model capacity is busy.
-                # Retry only that server-side failure once; never expose the URL,
-                # because Gemini carries the API key in its query string.
                 if exc.code == 503 and attempt == 0:
                     time.sleep(2)
                     continue
@@ -351,7 +307,6 @@ class OpenRouterProvider(LLMProvider):
 
 
 def create_provider() -> LLMProvider:
-    """Create LLM provider from configuration."""
     providers = {
         "openai": lambda: OpenAIProvider(LLM_API_KEY, LLM_MODEL),
         "anthropic": lambda: AnthropicProvider(LLM_API_KEY, LLM_MODEL),
@@ -369,9 +324,6 @@ def create_provider() -> LLMProvider:
 
     return providers[LLM_PROVIDER]()
 
-# =============================================================================
-# DATASET & BOT CLIENT
-# =============================================================================
 
 class DatasetLoader:
     def __init__(self, dataset_dir: Path):
@@ -458,12 +410,8 @@ class BotClient:
             "received_at": datetime.utcnow().isoformat() + "Z", "turn_number": turn
         })
 
-# =============================================================================
-# LLM SCORING ENGINE
-# =============================================================================
 
 class LLMScorer:
-    """Scores messages using LLM and provides detailed reasoning."""
 
     SYSTEM = """You are a STRICT judge for the magicpin AI Challenge. You score merchant engagement messages.
 
@@ -522,7 +470,6 @@ RESPOND ONLY WITH THIS EXACT JSON FORMAT:
 
     def score(self, action: Dict, category: Dict, merchant: Dict,
               trigger: Dict, customer: Dict = None) -> ScoreResult:
-        """Score a message and return detailed results."""
 
         body = action.get("body", "")
 
@@ -572,7 +519,6 @@ Score each dimension 0-10 with clear reasoning. Be STRICT."""
             return self._fallback_score(action)
 
     def _parse_response(self, response: str, action: Dict) -> ScoreResult:
-        """Parse LLM JSON response."""
         match = re.search(r'\{[\s\S]*\}', response)
         if not match:
             if STRICT_JUDGE:
@@ -612,7 +558,6 @@ Score each dimension 0-10 with clear reasoning. Be STRICT."""
             return self._fallback_score(action)
 
     def _fallback_score(self, action: Dict) -> ScoreResult:
-        """Basic fallback scoring."""
         body = action.get("body", "").lower()
         nums = len(re.findall(r'\d+', body))
         return ScoreResult(
@@ -625,9 +570,6 @@ Score each dimension 0-10 with clear reasoning. Be STRICT."""
             hint="LLM scoring failed - using basic heuristics"
         )
 
-# =============================================================================
-# MAIN JUDGE
-# =============================================================================
 
 class JudgeSimulator:
     def __init__(self, llm: LLMProvider):
@@ -879,7 +821,6 @@ class JudgeSimulator:
         return True
 
     def _score_and_display(self, action: Dict, verbose: bool = True):
-        """Score an action and display results."""
         tid = action.get("trigger_id", "")
         mid = action.get("merchant_id", "")
         cid = action.get("customer_id")
@@ -963,20 +904,15 @@ class JudgeSimulator:
         else:
             print(f"\n  {Colors.RED}BELOW EXPECTATIONS{Colors.RESET}")
 
-# =============================================================================
-# ENTRY POINT
-# =============================================================================
 
 def main():
     print_header("magicpin AI Challenge — LLM Judge")
 
-    # Validate configuration
     if LLM_PROVIDER != "ollama" and not LLM_API_KEY:
         print_fail("GEMINI_API_KEY is not set!")
         print_info("Set GEMINI_API_KEY in the process environment; the key is not stored in source.")
         sys.exit(1)
 
-    # Create LLM provider
     try:
         llm = create_provider()
         print_info(f"LLM Provider: {llm.name()}")
@@ -984,8 +920,6 @@ def main():
         print_fail(f"Failed to create LLM provider: {e}")
         sys.exit(1)
 
-    # Test LLM connection once. Subsequent scenarios can skip this extra request;
-    # their real scoring request remains mandatory under STRICT_JUDGE.
     if not SKIP_LLM_PROBE:
         print_info("Testing LLM connection...")
         try:
@@ -1004,7 +938,6 @@ def main():
     else:
         print_info("Skipping repeat LLM probe; strict scoring remains enabled.")
 
-    # Run the judge
     judge = JudgeSimulator(llm)
     success = judge.run(TEST_SCENARIO)
 

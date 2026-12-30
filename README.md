@@ -1,80 +1,32 @@
-# Vera — magicpin AI Challenge submission
+# Vera for the magicpin AI Challenge
 
-**Team:** Magicpin Vera Challenge · **Model:** deterministic-fallback (LLM-optional)
+Vera selects and drafts WhatsApp messages for merchants and their customers. It can run without an API key. The optional language model can propose a different draft, which goes through the same checks as the template.
 
-## Approach
+## How it decides what to send
 
-Vera is a **determinism-first** engagement bot. Every message is produced by a
-pipeline of pure functions; an LLM (any provider) can only *enhance* a message,
-never originate one, and nothing ships unless it passes the same grounding
-validator the deterministic floor passes.
-
-1. **Signal layer** (`vera/signals/derived.py`) — flattens the four context
-   layers (category, merchant, customer, trigger) into typed `Fact` objects
-   (14 kinds: performance, benchmarks, trends, offers, events, subscription,
-   consent, …), each carrying the exact phrase it came from, its JSON path,
-   and a salience score. Everything the bot can claim must exist as a Fact.
-2. **Diagnosis** (`vera/signals/diagnose.py`) — maps fact patterns to one of
-   nine diagnoses (milestone, review theme, seasonal, subscription lapse,
-   funnel leakage/visibility/conversion, digest, asset pivot). The funnel
-   diagnoses quantify **both** sides of a benchmark gap (merchant vs category
-   average) so no causal claim is ever invented.
-3. **Planning** (`vera/planner.py`) — scores candidate triggers (urgency,
-   fact density, deadline, peer gap, novelty), enforces cooldowns, opt-outs,
-   closed conversations and **customer consent scopes** (a customer scoped to
-   promotional offers is never sent appointment/refill/recall outreach).
-4. **Composition** (`vera/fallbacks/`) — 26 category-aware frames with a
-   strict numeral budget (exactly ≥3 grounded numerals per body), voice
-   control (merchant vs guardian/customer recipient, hi vs hi_en, Latin
-   script only), and one CTA placed last.
-5. **Grounding validator** (`vera/grounding/validator.py`) — 18 hard + 9 soft
-   checks per body: every numeral must be attributed to a Fact (fabrication
-   fails the send), internal vocabulary (payload enums, field names, rule ids)
-   is rewritten into merchant language, no URLs, no jargon, no unsupported
-   causal connectives, no plagiarism vs the case corpus, offers keep their
-   conditions. Hard violations trigger idempotent repair, then suppression.
-6. **LLM adapter** (`vera/llm/adapter.py`) — provider-agnostic, optional.
-   With no key configured the deterministic path is the product; with a key,
-   LLM drafts are grounded and repaired against the same validator before
-   replacing the floor.
-
-The HTTP surface (`app.py`, 5 endpoints) wraps this pipeline: versioned,
-replay-safe context store (stale versions → 409), ≤8s tick with graceful
-degradation to `{"actions": []}`, stateful multi-turn `/v1/reply` handling
-auto-reply detection and confirm/cancel/slot flows, and state wipe on
-`/v1/teardown`.
+1. [Extract facts](vera/signals/derived.py) from the category, merchant, customer and trigger records. Keep the source field with each fact.
+2. [Rank triggers](vera/planner.py) by urgency, timing and relevance. Skip closed conversations, opt-outs and requests outside the customer's consent.
+3. [Compose a draft](vera/composer.py) for the recipient and [check it](vera/grounding/validator.py) for unsupported numbers, repeated messages and missing offer terms. If the draft fails, try a repair or skip the send.
 
 ## Tradeoffs
 
-- **Deterministic floor over LLM creativity.** Guarantees zero fabrication,
-  zero jargon leakage and stable latency; costs some fluency versus a free
-  LLM. LLM drafts must survive the identical validator, so a bad key or a
-  slow provider can only reduce polish, never correctness.
-- **Consent is a hard gate.** Four canonical pairs have customers whose
-  consent scope (promotional offers) does not cover the trigger intent;
-  these are deliberately **not** messaged (see `submission.jsonl` rationale
-  fields) — respect-for-consent beats message count.
-- **Latin-script Hinglish** for hi-language merchants: matches how the
-  dataset's merchant voices read, and keeps the judge's script checks clean.
+The template path gives predictable wording when a provider times out. It can sound repetitive. Number matching can also confuse unrelated fields with the same value. For example, the rationale for T05 links a demand percentage to a subscription duration.
 
-## What additional context would have helped most
+Four of the 30 [submission cases](submission.jsonl) have empty message bodies. In T03 and T04, the customer agreed to promotional offers, while the trigger requested an appointment reminder. T08 and T29 have similar scope mismatches.
 
-- Real WhatsApp outcome data (open/reply/opt-out rates) to tune send timing
-  and CTA shapes beyond synthetic benchmarks.
-- Historical redemption per offer, and benchmark provenance (period, sample
-  size, city tier) so trend claims could be dated instead of generic.
-- Digest-item → performance-impact linkage; today digest copy stays
-  descriptive rather than causal for lack of evidence.
-- An explicit consent taxonomy for transactional (appointment/refill/recall)
-  vs promotional intents — we inferred one from the dataset and enforced it
-  strictly.
+## What would help
 
-## Reproduce
+A separate consent field for each type of reminder would reduce ambiguity. Reply and opt-out rates by time of day would help tune the cooldown.
 
-```bash
-pip install -r requirements-dev.txt
-pytest -q                        # 325 tests + 11 frozen contract tests
-python -m harness.runner --set E1 --no-llm   # CI gate over 30 canonical pairs
-python tools/generate_submission.py          # regenerate submission.jsonl
-uvicorn app:app --port 8080                  # serve the 5 endpoints
+## Run locally
+
+```sh
+python -m pip install -r requirements-dev.txt uvicorn
+python -m pytest -q
+python -m harness.runner --set E1 --no-llm
+python -m uvicorn app:app --port 8080
 ```
+
+Run `python tools/generate_submission.py` to replace the local submission file. On Windows, `tools/verify.ps1` runs the contract checks, tests and evaluation.
+
+[API examples](examples/api-call-examples.md) · [Configuration](vera/README.md) · [Deployment](deploy/DEPLOY.md) · [Validation cases](docs/validation-cases.md)

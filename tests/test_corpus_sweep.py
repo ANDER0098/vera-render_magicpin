@@ -1,10 +1,3 @@
-"""Golden corpus sweep: all 100 triggers, both `now` values, zero hard violations.
-
-Writes harness/out/fallback_sweep.jsonl (one line per trigger) for human copy
-review, prints the violation histogram, fails the build on internal-vocab
-leaks, on >5% weak_specificity, or on any machine glyph in a body.
-"""
-
 import json
 import re
 from datetime import datetime
@@ -47,15 +40,12 @@ def test_sweep_real_wall_clock_now_is_also_clean():
 
 
 def test_sweep_far_future_now_2027_is_also_clean():
-    """T1 robustness at an alternate time — Phase 3 can inject any clock."""
     now = datetime(2027, 11, 15, 9, 0, 0)
     result = run_sweep(now, None)
     _assert_clean(result)
 
 
 def test_seven_payload_canonical_pairs_render_clean():
-    """D1: the 7 canonical pairs carrying payload-enum fields (T01, T02, T05,
-    T06, T13, T20, T28) must render with zero leaks."""
     from vera.fallbacks.compose import compose_fallback
     from vera.signals.derived import derive_facts
     from vera.signals.relevance import attach_conditionals
@@ -99,8 +89,6 @@ def test_seven_payload_canonical_pairs_render_clean():
 
 
 def test_hi_dominance_lint_for_hi_preference_customers():
-    """D4: language_pref 'hi' customers get Hindi-dominant copy — >= 6 distinct
-    Hindi function words, no 'saved address', no bare English 'order details'."""
     from vera.fallbacks.compose import compose_fallback
     from vera.signals.derived import derive_facts
     from vera.signals.relevance import attach_conditionals
@@ -151,7 +139,6 @@ _HINGLISH_FUNCTION_WORDS = (
     "liye", "mein", "se", "par", "tak", "ho", "gaya", "gayi", "rakha", "ready",
     "bata", "chalega", "karein",
 )
-# half-translated constructions the production transcripts never use
 _BANNED_HINGLISH = (
     "peer average se peeche hai",
     "peer average se peeche hain",
@@ -159,13 +146,11 @@ _BANNED_HINGLISH = (
 
 
 def test_hinglish_and_english_language_lint():
-    """Defect E3/E4: hi_en bodies carry real Hinglish function words (>= 3
-    distinct); en bodies carry none."""
     import sys
     from pathlib import Path as P
 
     sys.path.insert(0, str(P(__file__).resolve().parents[1]))
-    from harness.sweep import run_sweep as _rs  # noqa: F401  (path already set via conftest)
+    from harness.sweep import run_sweep as _rs  # noqa: F401
 
     now = datetime(2026, 4, 26, 10, 30, 0)
     run_sweep(now, OUT_PATH)
@@ -197,8 +182,6 @@ def test_hinglish_and_english_language_lint():
 
 
 def test_placeholder_canonical_pairs_render_with_three_numerals():
-    """The 13 placeholder-payload canonical pairs (43% of the like-for-like
-    comparison set) must each render with >= 3 grounded numerals."""
     from vera.fallbacks.compose import compose_fallback
     from vera.signals.derived import derive_facts
     from vera.signals.relevance import attach_conditionals

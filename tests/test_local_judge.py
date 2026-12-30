@@ -1,10 +1,3 @@
-"""Unit tests for harness/local_judge.py and harness/providers.py.
-
-Uses FakeProvider with zero network calls and no API keys.
-Verifies context isolation, clamping, total score calculation, fail-loud
-exception handling, caching, and rate limiting.
-"""
-
 import json
 import time
 from pathlib import Path
@@ -77,7 +70,6 @@ def test_strict_context_contains_shipped_fields_and_no_enriched(sample_data):
     cat, merch, trg, cust, _ = sample_data
     strict_block = build_strict_context(cat, merch, trg, cust)
 
-    # Shipped fields present
     assert "Category: dentists" in strict_block
     assert "Voice: peer_clinical" in strict_block
     assert "Merchant: Dr. Meera's Clinic" in strict_block
@@ -89,11 +81,10 @@ def test_strict_context_contains_shipped_fields_and_no_enriched(sample_data):
     assert "ctr=0.021" in strict_block
     assert "Signals: ['stale_posts:22d']" in strict_block
     assert "Active Offers: ['Dental Cleaning @ ₹299']" in strict_block
-    assert "Expired" not in strict_block  # Only active offers
+    assert "Expired" not in strict_block
     assert "Trigger Kind: renewal_due" in strict_block
     assert "Trigger Urgency: 2" in strict_block
 
-    # NONE of enriched fields
     assert "peer_stats" not in strict_block
     assert "digest" not in strict_block
     assert "offer_catalog" not in strict_block
@@ -105,20 +96,17 @@ def test_enriched_context_contains_peer_stats_and_digest(sample_data):
     cat, merch, trg, cust, _ = sample_data
     enriched_block = build_enriched_context(cat, merch, trg, cust)
 
-    # Shipped strict fields still present
     assert "Category: dentists" in enriched_block
     assert "Merchant: Dr. Meera's Clinic" in enriched_block
 
-    # Enriched fields present
     assert "Category Peer Stats:" in enriched_block
-    assert "Fluoride Study" in enriched_block  # From digest
+    assert "Fluoride Study" in enriched_block
     assert "Category Digest:" in enriched_block
     assert "Merchant Subscription:" in enriched_block
     assert "Merchant Customer Aggregate:" in enriched_block
 
 
 def test_clamping_ranges():
-    # Input with out-of-range values: 14 -> 10, -3 -> 0, "7" -> 7
     json_response = json.dumps({
         "specificity": 14,
         "specificity_reason": "High",
@@ -145,7 +133,6 @@ def test_clamping_ranges():
 
 
 def test_total_calculation_with_penalties_and_flooring():
-    # sum = 6 + 6 + 6 + 6 + 6 = 30. penalties = 5 -> total = 25
     r1 = ScoreResult(
         specificity=6, category_fit=6, merchant_fit=6,
         decision_quality=6, engagement_compulsion=6,
@@ -153,7 +140,6 @@ def test_total_calculation_with_penalties_and_flooring():
     )
     assert r1.total == 25
 
-    # Excessive penalties: sum = 4, penalties = 10 -> floored at 0
     r2 = ScoreResult(
         specificity=1, category_fit=1, merchant_fit=1,
         decision_quality=1, engagement_compulsion=0,
@@ -178,7 +164,6 @@ def test_provider_exception_propagates_as_judge_error(sample_data, tmp_path):
             cache=cache,
         )
 
-    # Assert it raises JudgeError and does NOT return a numeric fallback score
     err = exc_info.value
     assert isinstance(err, JudgeError)
     assert err.provider == "fake"
@@ -219,16 +204,13 @@ def test_cache_avoids_second_network_call(sample_data, tmp_path):
     provider = FakeProvider(response_text=valid_json)
     cache = JudgeCache(cache_dir=tmp_path)
 
-    # First call: cache miss, provider completes
     res1 = score(action, cat, merch, trg, cust, judge=provider, cache=cache)
     assert provider.call_count == 1
     assert res1.specificity == 8
     assert res1.total == 39
 
-    # Reset call counter
     provider.call_count = 0
 
-    # Second call: must hit cache, call counter stays 0
     res2 = score(action, cat, merch, trg, cust, judge=provider, cache=cache)
     assert provider.call_count == 0
     assert res2.specificity == 8
@@ -238,7 +220,6 @@ def test_cache_avoids_second_network_call(sample_data, tmp_path):
 
 
 def test_rate_limiter_delays():
-    # 20 calls at rpm=600 takes under 5s (approx 1.9s)
     limiter_fast = TokenBucketRateLimiter(rpm=600.0)
     t0 = time.monotonic()
     for _ in range(20):
@@ -246,7 +227,6 @@ def test_rate_limiter_delays():
     elapsed_fast = time.monotonic() - t0
     assert elapsed_fast < 5.0
 
-    # At rpm=60 (1 token/sec), 12 calls takes > 10s (approx 11s)
     limiter_slow = TokenBucketRateLimiter(rpm=60.0)
     t1 = time.monotonic()
     for _ in range(12):

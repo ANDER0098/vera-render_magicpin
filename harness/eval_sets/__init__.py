@@ -1,8 +1,3 @@
-"""Evaluation sets for Vera AI Challenge.
-
-Exposes helpers to load E1 (canonical), E2 (full), E3 (adversarial), and E4 (replays).
-"""
-
 from __future__ import annotations
 
 import json

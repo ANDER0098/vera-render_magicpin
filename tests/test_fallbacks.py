@@ -1,5 +1,3 @@
-"""Tests for vera.fallbacks — all 26 kinds + generic, both languages, rich/thin."""
-
 import re
 from dataclasses import replace
 
@@ -37,8 +35,6 @@ CUSTOMER_KINDS = {"recall_due", "appointment_tomorrow", "chronic_refill_due",
 
 
 def _trigger_for(kind, merchant, customer=None):
-    """Real seed payload when one exists for (kind, merchant) and matches the
-    scope implied by *customer*; else a thin placeholder trigger."""
     implied_scope = "customer" if customer is not None else "merchant"
     for trg in load("dataset/triggers_seed.json")["triggers"]:
         if trg["kind"] == kind and trg["merchant_id"] == merchant["merchant_id"] \
@@ -90,7 +86,7 @@ def test_all_kinds_render_clean(categories, rich_dentist, thin_salon, now,
                                 kind, merchant_path, lang):
     merchant = rich_dentist if "m_001" in merchant_path else thin_salon
     if kind in ("chronic_refill_due",) and merchant["category_slug"] != "pharmacies":
-        pass  # kind-specific data may be absent; frame must still render
+        pass
     message, violations, facts, voice, trigger = _compose(
         categories, merchant, kind, customer=None, lang=lang, now=now)
 
@@ -103,7 +99,7 @@ def test_all_kinds_render_clean(categories, rich_dentist, thin_salon, now,
     assert not has_hard(violations), f"{kind}/{lang}: {violations}\n{message.body}"
     assert not DEOGARHI.search(message.body)
     assert not URL.search(message.body)
-    assert "₹" not in message.body  # Rs. only in output
+    assert "₹" not in message.body
     assert "No field invented" in message.rationale
 
 
@@ -153,7 +149,6 @@ def test_duplicate_triggers_get_distinct_bodies(categories, rich_dentist, now):
         msg_a = compose_fallback(kind, category=categories["dentists"],
                                  merchant=rich_dentist, trigger=trig_a,
                                  customer=None, facts=facts, voice=voice, now=now)
-        # second trigger for the same merchant sees the first body as prior history
         msg_b = compose_fallback(kind, category=categories["dentists"],
                                  merchant=rich_dentist, trigger=trig_b,
                                  customer=None, facts=facts, voice=voice, now=now,

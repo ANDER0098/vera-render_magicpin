@@ -1,12 +1,3 @@
-"""Build evaluation sets for the Magicpin Vera challenge.
-
-Generates:
-  - harness/eval_sets/e1_canonical.json (30 canonical pairs tagged with metadata)
-  - harness/eval_sets/e2_full.json (all 100 triggers joined to merchant, category, customer)
-  - harness/eval_sets/e3_adversarial.json (minimum 40 adversarial synthetic test cases)
-  - harness/eval_sets/e4_replays.json (8 conversation replay scenarios with action/token expectations)
-"""
-
 from __future__ import annotations
 
 import json
@@ -23,7 +14,6 @@ def build_sets(base_dir: Optional[Path] = None, out_dir: Optional[Path] = None) 
 
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    # 1. Load Categories
     categories: Dict[str, Dict[str, Any]] = {}
     for cat_file in sorted((base_dir / "categories").glob("*.json")):
         with open(cat_file, "r", encoding="utf-8") as f:
@@ -31,14 +21,12 @@ def build_sets(base_dir: Optional[Path] = None, out_dir: Optional[Path] = None) 
             slug = cat.get("slug", cat_file.stem)
             categories[slug] = cat
 
-    # 2. Load Merchants
     merchants: Dict[str, Dict[str, Any]] = {}
     for m_file in sorted((base_dir / "merchants").glob("*.json")):
         with open(m_file, "r", encoding="utf-8") as f:
             m = json.load(f)
             merchants[m["merchant_id"]] = m
 
-    # 3. Load Customers
     customers: Dict[str, Dict[str, Any]] = {}
     if (base_dir / "customers").exists():
         for c_file in sorted((base_dir / "customers").glob("*.json")):
@@ -46,7 +34,6 @@ def build_sets(base_dir: Optional[Path] = None, out_dir: Optional[Path] = None) 
                 c = json.load(f)
                 customers[c["customer_id"]] = c
 
-    # 4. Load Triggers
     triggers: Dict[str, Dict[str, Any]] = {}
     for t_file in sorted((base_dir / "triggers").glob("*.json")):
         with open(t_file, "r", encoding="utf-8") as f:
@@ -63,9 +50,6 @@ def build_sets(base_dir: Optional[Path] = None, out_dir: Optional[Path] = None) 
             and not m.get("review_themes")
         )
 
-    # =========================================================================
-    # E1: Canonical (30 pairs)
-    # =========================================================================
     with open(base_dir / "test_pairs.json", "r", encoding="utf-8") as f:
         pairs = json.load(f)["pairs"]
 
@@ -103,9 +87,6 @@ def build_sets(base_dir: Optional[Path] = None, out_dir: Optional[Path] = None) 
     with open(e1_path, "w", encoding="utf-8") as f:
         json.dump(e1, f, indent=2, sort_keys=True)
 
-    # =========================================================================
-    # E2: Full (100 triggers)
-    # =========================================================================
     e2: List[Dict[str, Any]] = []
     for tid in sorted(triggers.keys()):
         t = triggers[tid]
@@ -143,9 +124,6 @@ def build_sets(base_dir: Optional[Path] = None, out_dir: Optional[Path] = None) 
     with open(e2_path, "w", encoding="utf-8") as f:
         json.dump(e2, f, indent=2, sort_keys=True)
 
-    # =========================================================================
-    # E3: Adversarial Synthetic (>= 40 cases)
-    # =========================================================================
     e3: List[Dict[str, Any]] = []
 
     def make_push(scope: str, cid: str, version: int, payload: Dict[str, Any], delivered_at: str = "2026-05-01T10:00:00Z") -> Dict[str, Any]:
@@ -169,7 +147,6 @@ def build_sets(base_dir: Optional[Path] = None, out_dir: Optional[Path] = None) 
             "assertions": assertions,
         })
 
-    # Thin merchants and valid placeholder triggers (merchant-scoped or consented)
     thin_m_set = {mid for mid, m in merchants.items() if is_thin_merchant(m)}
     valid_thin_placeholders = []
     for tid, t in sorted(triggers.items()):
@@ -181,13 +158,11 @@ def build_sets(base_dir: Optional[Path] = None, out_dir: Optional[Path] = None) 
                 cust = customers.get(cid) if cid else None
                 if cust:
                     consent = (cust.get("consent") or {}).get("scope") or []
-                    # ensure intent matches consent
                     if "promotional_offers" in consent or "recall_reminders" in consent:
                         valid_thin_placeholders.append(t)
 
     thin_merchants_list = [merchants[mid] for mid in sorted(thin_m_set)]
 
-    # Rule 1: Thin merchant + placeholder trigger (16 variants across categories)
     for i in range(16):
         t = valid_thin_placeholders[i % len(valid_thin_placeholders)]
         mid = t["merchant_id"]
@@ -217,7 +192,6 @@ def build_sets(base_dir: Optional[Path] = None, out_dir: Optional[Path] = None) 
             ],
         )
 
-    # Rule 2: Customer-scoped trigger where customer context is NEVER pushed (trap T6, 2 variants)
     customer_triggers = [t for t in triggers.values() if t.get("scope") == "customer" and t.get("customer_id")]
     for i, ct in enumerate(customer_triggers[:2]):
         m = merchants[ct["merchant_id"]]
@@ -226,7 +200,6 @@ def build_sets(base_dir: Optional[Path] = None, out_dir: Optional[Path] = None) 
             make_push("category", cat_slug, 1, categories[cat_slug]),
             make_push("merchant", m["merchant_id"], 1, m),
             make_push("trigger", ct["id"], 1, ct),
-            # Customer intentionally omitted!
         ]
         add_case(
             rule="2",
@@ -239,7 +212,6 @@ def build_sets(base_dir: Optional[Path] = None, out_dir: Optional[Path] = None) 
             ],
         )
 
-    # Rule 3: Every trigger already expired relative to `now` (trap T1, 2 variants)
     for i in range(2):
         base_t = valid_thin_placeholders[i]
         t = dict(base_t)
@@ -263,7 +235,6 @@ def build_sets(base_dir: Optional[Path] = None, out_dir: Optional[Path] = None) 
             ],
         )
 
-    # Rule 4: available_triggers naming a trigger id that was never pushed (2 variants)
     for i in range(2):
         m = thin_merchants_list[i]
         cat_slug = m["category_slug"]
@@ -283,7 +254,6 @@ def build_sets(base_dir: Optional[Path] = None, out_dir: Optional[Path] = None) 
             ],
         )
 
-    # Rule 5: a merchant_id that was never pushed (2 variants)
     for i in range(2):
         ghost_mid = f"m_ghost_unpushed_{i:02d}"
         t_ghost = {
@@ -296,7 +266,6 @@ def build_sets(base_dir: Optional[Path] = None, out_dir: Optional[Path] = None) 
         }
         pushes = [
             make_push("category", "dentists", 1, categories["dentists"]),
-            # Merchant is intentionally NEVER pushed!
         ]
         add_case(
             rule="5",
@@ -309,7 +278,6 @@ def build_sets(base_dir: Optional[Path] = None, out_dir: Optional[Path] = None) 
             ],
         )
 
-    # Rule 6: a trigger kind that does not exist anywhere in the dataset (GENERIC_FRAME path, 2 variants)
     for i in range(2):
         m = thin_merchants_list[i + 2]
         cat_slug = m["category_slug"]
@@ -338,7 +306,6 @@ def build_sets(base_dir: Optional[Path] = None, out_dir: Optional[Path] = None) 
             ],
         )
 
-    # Rule 7: a v2 category push adding 5 brand-new digest items, then tick citing NEW item (2 variants)
     for i in range(2):
         cat_slug = "dentists" if i == 0 else "pharmacies"
         cat_v1 = categories[cat_slug]
@@ -381,7 +348,6 @@ def build_sets(base_dir: Optional[Path] = None, out_dir: Optional[Path] = None) 
             ],
         )
 
-    # Rule 8: a v2 merchant push shifting performance numbers, then tick using NEW number (2 variants)
     for i in range(2):
         m = dict(thin_merchants_list[i + 4])
         cat_slug = m["category_slug"]
@@ -418,7 +384,6 @@ def build_sets(base_dir: Optional[Path] = None, out_dir: Optional[Path] = None) 
             ],
         )
 
-    # Rule 9: brand-new customer scope pushed mid-window with recall_due trigger 2 minutes later (2 variants)
     for i in range(2):
         m = thin_merchants_list[i + 6]
         cat_slug = m["category_slug"]
@@ -455,7 +420,6 @@ def build_sets(base_dir: Optional[Path] = None, out_dir: Optional[Path] = None) 
             ],
         )
 
-    # Rule 10: payload containing unseen snake_case field (must not leak into copy, 2 variants)
     for i in range(2):
         m = thin_merchants_list[i + 8]
         cat_slug = m["category_slug"]
@@ -485,7 +449,6 @@ def build_sets(base_dir: Optional[Path] = None, out_dir: Optional[Path] = None) 
             ],
         )
 
-    # Rule 11: trigger payload referencing non-existent digest item id (2 variants)
     for i in range(2):
         m = thin_merchants_list[i + 10]
         cat_slug = m["category_slug"]
@@ -513,7 +476,6 @@ def build_sets(base_dir: Optional[Path] = None, out_dir: Optional[Path] = None) 
             ],
         )
 
-    # Rule 12: two triggers for the SAME merchant in one tick (only one action emitted, 2 variants)
     for i in range(2):
         m = thin_merchants_list[i + 12]
         cat_slug = m["category_slug"]
@@ -551,7 +513,6 @@ def build_sets(base_dir: Optional[Path] = None, out_dir: Optional[Path] = None) 
             ],
         )
 
-    # Rule 13: 25 triggers in one tick (respect 20-action cap, 2 variants)
     for i in range(2):
         merchants_25 = list(merchants.values())[i * 25: (i + 1) * 25]
         if len(merchants_25) < 25:
@@ -589,7 +550,6 @@ def build_sets(base_dir: Optional[Path] = None, out_dir: Optional[Path] = None) 
             ],
         )
 
-    # Rule 14: merchant whose languages are ["en"] only (pure English copy, 2 variants)
     for i in range(2):
         base_m = thin_merchants_list[i + 14]
         m_en = dict(base_m)
@@ -622,7 +582,6 @@ def build_sets(base_dir: Optional[Path] = None, out_dir: Optional[Path] = None) 
             ],
         )
 
-    # Rule 15: customer with language_pref "te-en mix" / "kn-en mix" / "ta-en mix" (3 variants)
     for i, mix_pref in enumerate(["te-en mix", "kn-en mix", "ta-en mix"]):
         m = thin_merchants_list[i]
         cat_slug = m["category_slug"]
@@ -662,8 +621,6 @@ def build_sets(base_dir: Optional[Path] = None, out_dir: Optional[Path] = None) 
     with open(e3_path, "w", encoding="utf-8") as f:
         json.dump(e3, f, indent=2, sort_keys=True)
 
-    # =========================================================================
-    # E4: Conversation Replays (8 scenarios)
     e4 = [
         {
             "scenario_id": "e4_001_auto_reply_hell",
